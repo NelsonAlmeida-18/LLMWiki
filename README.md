@@ -412,14 +412,19 @@ Global Options:
 
 | Component | Technology | Rationale |
 |-----------|-----------|-----------|
-| CLI framework | Python + Click/Typer | Simple, Copilot can shell out easily |
+| Package manager | uv | Fast, lockfile-based, replaces pip/venv |
+| CLI framework | Python + Typer | Simple, Copilot can shell out easily |
 | Vector store | ChromaDB | Local, no server, persistent, Python-native |
 | Embeddings | sentence-transformers | Local inference, no API keys |
-| BM25 search | Whoosh or rank-bm25 | Pure Python, no dependencies |
-| Markdown parsing | Python-Markdown + frontmatter | Parse/generate YAML frontmatter |
+| BM25 search | rank-bm25 | Pure Python, no dependencies |
+| Markdown parsing | Python-Markdown + python-frontmatter | Parse/generate YAML frontmatter |
 | Wikilink handling | Custom parser | Obsidian-compatible `[[links]]` |
 | Config | YAML (PyYAML) | Human-readable, consistent with frontmatter |
 | Storage | Filesystem + SQLite (via Chroma) | No external services |
+| Linting | Ruff | Lint + format, replaces flake8/black/isort |
+| Type checking | Mypy (strict mode) | Catch bugs early, enforced via pre-commit |
+| Security scanning | Bandit | OWASP-aware static analysis |
+| Pre-commit | pre-commit + conventional-commits | Enforce quality on every commit |
 
 ---
 

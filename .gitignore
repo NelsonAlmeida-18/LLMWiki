@@ -1,1 +1,38 @@
-.*/**
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Cache
+.*_cache/
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Vector store data (local, regenerable)
+.vector/
+
+# Obsidian (keep config out of repo for the tool itself)
+.obsidian/
+
+# Environment variables
+.env
+.env.local

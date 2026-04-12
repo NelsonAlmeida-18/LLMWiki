@@ -1,4 +1,4 @@
-.PHONY: setup install dev lint format type-check test test-cov pre-commit pre-commit-all clean help
+.PHONY: setup install dev lint format type-check test test-unit test-functional test-cov pre-commit pre-commit-all clean help
 
 VENV := .venv
 UV := uv
@@ -40,8 +40,14 @@ format-check: $(VENV) ## Check formatting without modifying files
 type-check: $(VENV) ## Run mypy type checker
 	$(VENV)/bin/mypy
 
-test: $(VENV) ## Run tests
+test: $(VENV) ## Run all tests
 	$(PYTHON) -m pytest tests/ -v
+
+test-unit: $(VENV) ## Run unit tests only
+	$(PYTHON) -m pytest tests/ -v --ignore=tests/test_functional_kb.py
+
+test-functional: $(VENV) ## Run functional tests only
+	$(PYTHON) -m pytest tests/test_functional_kb.py -v
 
 test-cov: $(VENV) ## Run tests with coverage
 	$(PYTHON) -m pytest tests/ -v --cov=llmwiki --cov-report=term-missing

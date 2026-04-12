@@ -64,7 +64,7 @@ jobs:
       - name: Install from wheel
         run: |
           uv venv
-          uv pip install dist/*.whl
+          uv pip install "dist/*.whl[dev]"
 
       - name: Verify CLI loads
         run: .venv/bin/llmwiki --help
@@ -72,18 +72,8 @@ jobs:
       - name: Verify version
         run: .venv/bin/python -c "import llmwiki; print(llmwiki.__version__)"
 
-      - name: Functional - kb create and list
-        run: |
-          .venv/bin/llmwiki kb create "test-kb" --path /tmp/test-kb --desc "CI test" || echo "kb create not yet implemented"
-
-      - name: Functional - search
-        run: |
-          .venv/bin/llmwiki search "test query" || echo "search not yet implemented"
-
-      - name: Functional - session lifecycle
-        run: |
-          .venv/bin/llmwiki session start || echo "session start not yet implemented"
-          .venv/bin/llmwiki session end --summary "CI test" || echo "session end not yet implemented"
+      - name: Run functional tests
+        run: .venv/bin/python -m pytest tests/test_functional_kb.py -v
 
 #   publish:
 #     name: Publish to PyPI

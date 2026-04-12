@@ -1,0 +1,447 @@
+<mxfile host="Electron" modified="2026-04-12T00:00:00.000Z" version="26.0.0">
+  <diagram id="overview" name="System Overview">
+    <mxGraphModel dx="1800" dy="1200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="&lt;b&gt;LLMWiki — System Architecture&lt;/b&gt;" style="text;strokeColor=none;fillColor=none;fontSize=22;fontStyle=1;align=center;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="20" width="600" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- ════════════════════════════════════════ -->
+        <!-- TIER 1: User / Copilot Layer            -->
+        <!-- ════════════════════════════════════════ -->
+        <mxCell id="tier-user" value="&lt;b&gt;User &amp;amp; Agent Layer&lt;/b&gt;" style="swimlane;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="80" width="1480" height="180" as="geometry" />
+        </mxCell>
+
+        <mxCell id="user" value="&lt;b&gt;User&lt;/b&gt;&lt;br&gt;Asks questions&lt;br&gt;Curates sources&lt;br&gt;Browses Obsidian" style="shape=mxgraph.uml.actor;pointerEvents=1;whiteSpace=wrap;html=1;aspect=fixed;" vertex="1" parent="tier-user">
+          <mxGeometry x="40" y="50" width="60" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="copilot" value="&lt;b&gt;GitHub Copilot&lt;/b&gt;&lt;br&gt;(VS Code)&lt;br&gt;&lt;br&gt;• Reads schema &amp;amp; session&lt;br&gt;• Writes findings&lt;br&gt;• Shells out to CLI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" vertex="1" parent="tier-user">
+          <mxGeometry x="200" y="40" width="220" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="obsidian" value="&lt;b&gt;Obsidian&lt;/b&gt;&lt;br&gt;&lt;br&gt;• Graph view&lt;br&gt;• Dataview queries&lt;br&gt;• Web Clipper&lt;br&gt;• Live browse" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="tier-user">
+          <mxGeometry x="520" y="40" width="200" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="instructions" value="&lt;b&gt;Copilot Instructions&lt;/b&gt;&lt;br&gt;&lt;br&gt;.github/copilot-instructions.md&lt;br&gt;Tells Copilot how to&lt;br&gt;use LLMWiki" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-user">
+          <mxGeometry x="820" y="40" width="220" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="memory-bridge" value="&lt;b&gt;Memory Bridge&lt;/b&gt;&lt;br&gt;&lt;br&gt;.copilot/ memory &amp;lt;-&amp;gt;&lt;br&gt;Wiki sync" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-user">
+          <mxGeometry x="1140" y="40" width="200" height="110" as="geometry" />
+        </mxCell>
+
+        <!-- User → Copilot -->
+        <mxCell id="e-user-copilot" value="asks / directs" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;" edge="1" source="user" target="copilot" parent="tier-user">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- User → Obsidian -->
+        <mxCell id="e-user-obsidian" value="browses" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;dashed=1;" edge="1" source="user" target="obsidian" parent="tier-user">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Copilot → Instructions -->
+        <mxCell id="e-cop-instr" value="reads" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;dashed=1;" edge="1" source="copilot" target="instructions" parent="tier-user">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ════════════════════════════════════════ -->
+        <!-- TIER 2: CLI / Agent Layer               -->
+        <!-- ════════════════════════════════════════ -->
+        <mxCell id="tier-cli" value="&lt;b&gt;CLI Agent Layer&lt;/b&gt;" style="swimlane;startSize=30;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="300" width="1480" height="200" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cli" value="&lt;b&gt;llmwiki CLI&lt;/b&gt;&lt;br&gt;(Python / Typer)&lt;br&gt;&lt;br&gt;Entry point for all&lt;br&gt;structured operations" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontStyle=1;" vertex="1" parent="tier-cli">
+          <mxGeometry x="40" y="50" width="200" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-ingest" value="&lt;b&gt;ingest&lt;/b&gt;&lt;br&gt;Process source&lt;br&gt;→ wiki pages" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="310" y="50" width="140" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-search" value="&lt;b&gt;search&lt;/b&gt;&lt;br&gt;Hybrid RAG&lt;br&gt;BM25+Vector+Graph" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="470" y="50" width="160" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-session" value="&lt;b&gt;session&lt;/b&gt;&lt;br&gt;start / end&lt;br&gt;Context bridge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="650" y="50" width="140" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-write" value="&lt;b&gt;write / read&lt;/b&gt;&lt;br&gt;Wiki page CRUD&lt;br&gt;Obsidian compat" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="810" y="50" width="150" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-lint" value="&lt;b&gt;lint&lt;/b&gt;&lt;br&gt;Health checks&lt;br&gt;Auto-fix" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="980" y="50" width="130" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-kb" value="&lt;b&gt;kb&lt;/b&gt;&lt;br&gt;Multi-KB mgmt&lt;br&gt;Registry ops" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="1130" y="50" width="140" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cmd-vectorize" value="&lt;b&gt;vectorize&lt;/b&gt;&lt;br&gt;Rebuild index" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-cli">
+          <mxGeometry x="1290" y="50" width="130" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- CLI → commands -->
+        <mxCell id="e-cli-ingest" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="cli" target="cmd-ingest" parent="tier-cli">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-cli-search" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="cli" target="cmd-search" parent="tier-cli">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-cli-session" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="cli" target="cmd-session" parent="tier-cli">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ════════════════════════════════════════ -->
+        <!-- TIER 3: Search / RAG Engine             -->
+        <!-- ════════════════════════════════════════ -->
+        <mxCell id="tier-rag" value="&lt;b&gt;Search &amp;amp; RAG Engine&lt;/b&gt;" style="swimlane;startSize=30;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="540" width="1480" height="180" as="geometry" />
+        </mxCell>
+
+        <mxCell id="chunker" value="&lt;b&gt;Chunker&lt;/b&gt;&lt;br&gt;~512 token chunks&lt;br&gt;with overlap" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-rag">
+          <mxGeometry x="40" y="50" width="160" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="embedder" value="&lt;b&gt;Embedder&lt;/b&gt;&lt;br&gt;sentence-transformers&lt;br&gt;(local, no API)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-rag">
+          <mxGeometry x="250" y="50" width="180" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="chromadb" value="&lt;b&gt;ChromaDB&lt;/b&gt;&lt;br&gt;Vector Store&lt;br&gt;(local / per KB)" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-rag">
+          <mxGeometry x="490" y="45" width="120" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="bm25" value="&lt;b&gt;BM25 Index&lt;/b&gt;&lt;br&gt;Whoosh / rank-bm25&lt;br&gt;Keyword matching" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-rag">
+          <mxGeometry x="670" y="45" width="140" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="fusion" value="&lt;b&gt;Reciprocal Rank&lt;br&gt;Fusion&lt;/b&gt;&lt;br&gt;Merge BM25 + Vector&lt;br&gt;+ Graph results" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-rag">
+          <mxGeometry x="870" y="30" width="200" height="120" as="geometry" />
+        </mxCell>
+
+        <mxCell id="graph-idx" value="&lt;b&gt;Graph Index&lt;/b&gt;&lt;br&gt;(optional)&lt;br&gt;Entity relationships" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="tier-rag">
+          <mxGeometry x="1140" y="45" width="150" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Chunker → Embedder → ChromaDB -->
+        <mxCell id="e-chunk-embed" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="chunker" target="embedder" parent="tier-rag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-embed-chroma" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="embedder" target="chromadb" parent="tier-rag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <!-- ChromaDB → Fusion -->
+        <mxCell id="e-chroma-fusion" value="vector results" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="chromadb" target="fusion" parent="tier-rag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <!-- BM25 → Fusion -->
+        <mxCell id="e-bm25-fusion" value="keyword results" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="bm25" target="fusion" parent="tier-rag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <!-- Graph → Fusion -->
+        <mxCell id="e-graph-fusion" value="graph results" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;fontSize=9;" edge="1" source="graph-idx" target="fusion" parent="tier-rag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ════════════════════════════════════════ -->
+        <!-- TIER 4: Knowledge Base Storage          -->
+        <!-- ════════════════════════════════════════ -->
+        <mxCell id="tier-kb" value="&lt;b&gt;Knowledge Base Storage (per KB — Obsidian Vault)&lt;/b&gt;" style="swimlane;startSize=30;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="760" width="1480" height="180" as="geometry" />
+        </mxCell>
+
+        <mxCell id="raw" value="&lt;b&gt;raw/&lt;/b&gt;&lt;br&gt;&lt;br&gt;Source documents&lt;br&gt;(immutable)" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="40" y="50" width="130" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="wiki-dir" value="&lt;b&gt;wiki/&lt;/b&gt;&lt;br&gt;&lt;br&gt;entities/ concepts/&lt;br&gt;sources/ explorations/&lt;br&gt;index.md" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="230" y="50" width="180" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="sessions-dir" value="&lt;b&gt;sessions/&lt;/b&gt;&lt;br&gt;&lt;br&gt;latest.md&lt;br&gt;archive/" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="470" y="50" width="150" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="vector-dir" value="&lt;b&gt;.vector/&lt;/b&gt;&lt;br&gt;&lt;br&gt;ChromaDB files&lt;br&gt;Embeddings" style="shape=mxgraph.flowchart.database;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="680" y="50" width="150" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="schema-file" value="&lt;b&gt;.schema.md&lt;/b&gt;&lt;br&gt;&lt;br&gt;Conventions&lt;br&gt;Page types&lt;br&gt;Workflows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="890" y="55" width="150" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="log-file" value="&lt;b&gt;log.md&lt;/b&gt;&lt;br&gt;&lt;br&gt;Append-only&lt;br&gt;Operation log" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="1100" y="55" width="140" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="config-file" value="&lt;b&gt;.llmwiki.yaml&lt;/b&gt;&lt;br&gt;&lt;br&gt;KB name, tags&lt;br&gt;description" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="tier-kb">
+          <mxGeometry x="1300" y="55" width="140" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- ════════════════════════════════════════ -->
+        <!-- TIER 5: Multi-KB Registry               -->
+        <!-- ════════════════════════════════════════ -->
+        <mxCell id="tier-registry" value="&lt;b&gt;Multi-KB Registry (~/.llmwiki/)&lt;/b&gt;" style="swimlane;startSize=30;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="980" width="1480" height="140" as="geometry" />
+        </mxCell>
+
+        <mxCell id="registry" value="&lt;b&gt;registry.yaml&lt;/b&gt;&lt;br&gt;&lt;br&gt;All KB entries:&lt;br&gt;name, path, workspaces,&lt;br&gt;tags, description" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="tier-registry">
+          <mxGeometry x="40" y="40" width="240" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="routing" value="&lt;b&gt;Routing Logic&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. --kb flag (explicit)&lt;br&gt;2. Workspace match (auto)&lt;br&gt;3. Interactive selection" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="tier-registry">
+          <mxGeometry x="380" y="40" width="260" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="kb-a" value="KB: project-alpha" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="tier-registry">
+          <mxGeometry x="760" y="50" width="150" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="kb-b" value="KB: ml-research" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="tier-registry">
+          <mxGeometry x="940" y="50" width="150" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="kb-c" value="KB: personal" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="tier-registry">
+          <mxGeometry x="1120" y="50" width="150" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="kb-n" value="KB: ..." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;dashed=1;" vertex="1" parent="tier-registry">
+          <mxGeometry x="1300" y="50" width="100" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- Registry → Routing -->
+        <mxCell id="e-reg-route" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="registry" target="routing" parent="tier-registry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ════════════════════════════════════════ -->
+        <!-- CROSS-TIER EDGES (parent="1")           -->
+        <!-- ════════════════════════════════════════ -->
+
+        <!-- Copilot → CLI (shell out) -->
+        <mxCell id="e-copilot-cli" value="&lt;b&gt;shell out&lt;/b&gt;&lt;br&gt;(run_in_terminal)" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=2;fontSize=10;fillColor=#d5e8d4;strokeColor=#82b366;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="310" y="260" as="sourcePoint" />
+            <mxPoint x="310" y="350" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- CLI → RAG -->
+        <mxCell id="e-cli-rag" value="search / vectorize" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=2;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="600" y="500" as="sourcePoint" />
+            <mxPoint x="600" y="570" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- CLI → KB Storage -->
+        <mxCell id="e-cli-kb" value="read / write" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=2;fontSize=10;fillColor=#f8cecc;strokeColor=#b85450;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="900" y="500" as="sourcePoint" />
+            <mxPoint x="900" y="790" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Copilot → KB (direct file I/O) -->
+        <mxCell id="e-copilot-kb-direct" value="direct file I/O&lt;br&gt;(read_file / write)" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=1;dashed=1;fontSize=9;fillColor=#f8cecc;strokeColor=#b85450;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="200" y="260" as="sourcePoint" />
+            <mxPoint x="200" y="790" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Obsidian → KB (reads vault) -->
+        <mxCell id="e-obsidian-kb" value="reads vault" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=1;dashed=1;fontSize=9;fillColor=#e1d5e7;strokeColor=#9673a6;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="660" y="260" as="sourcePoint" />
+            <mxPoint x="660" y="790" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- RAG → Vector store in KB -->
+        <mxCell id="e-rag-vector" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=1;fontSize=9;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="810" y="720" as="sourcePoint" />
+            <mxPoint x="810" y="810" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- KB routing → KB tier -->
+        <mxCell id="e-route-kb" value="resolves to" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeWidth=1;fontSize=9;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="570" y="980" as="sourcePoint" />
+            <mxPoint x="570" y="940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="data-flow" name="Data Flow">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="df-title" value="&lt;b&gt;LLMWiki — Data Flow&lt;/b&gt;" style="text;strokeColor=none;fillColor=none;fontSize=20;fontStyle=1;align=center;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="350" y="20" width="400" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- ═══════ INGEST FLOW ═══════ -->
+        <mxCell id="df-label-ingest" value="&lt;b&gt;INGEST FLOW&lt;/b&gt;" style="text;strokeColor=none;fillColor=none;fontSize=14;fontStyle=1;align=left;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="70" width="200" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-source" value="&lt;b&gt;New Source&lt;/b&gt;&lt;br&gt;(raw/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="40" y="110" width="130" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-read" value="&lt;b&gt;Read &amp;amp; Extract&lt;/b&gt;&lt;br&gt;Entities, concepts,&lt;br&gt;key claims" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="230" y="110" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-update-wiki" value="&lt;b&gt;Update Wiki&lt;/b&gt;&lt;br&gt;Create/update pages&lt;br&gt;Cross-reference" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="450" y="110" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-embed" value="&lt;b&gt;Embed &amp;amp; Index&lt;/b&gt;&lt;br&gt;Chunk → embed&lt;br&gt;→ vector store" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="670" y="110" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-log-ingest" value="&lt;b&gt;Log&lt;/b&gt;&lt;br&gt;Append to&lt;br&gt;log.md" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="890" y="110" width="120" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-e1" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-source" target="df-read" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e2" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-read" target="df-update-wiki" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e3" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-update-wiki" target="df-embed" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e4" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-embed" target="df-log-ingest" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ═══════ QUERY FLOW ═══════ -->
+        <mxCell id="df-label-query" value="&lt;b&gt;QUERY FLOW&lt;/b&gt;" style="text;strokeColor=none;fillColor=none;fontSize=14;fontStyle=1;align=left;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="200" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-question" value="&lt;b&gt;User Question&lt;/b&gt;&lt;br&gt;via Copilot" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="260" width="130" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-hybrid" value="&lt;b&gt;Hybrid Search&lt;/b&gt;&lt;br&gt;BM25 + Vector&lt;br&gt;+ Graph" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="220" y="240" width="180" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-rank" value="&lt;b&gt;Rank Fusion&lt;/b&gt;&lt;br&gt;RRF merge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="460" y="260" width="130" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-synthesize" value="&lt;b&gt;Synthesize&lt;/b&gt;&lt;br&gt;Copilot reads&lt;br&gt;results, answers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="650" y="260" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-crystallize" value="&lt;b&gt;Crystallize?&lt;/b&gt;&lt;br&gt;If high quality →&lt;br&gt;save as exploration" style="rhombus;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="860" y="240" width="180" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-e5" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-question" target="df-hybrid" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e6" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-hybrid" target="df-rank" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e7" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-rank" target="df-synthesize" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e8" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-synthesize" target="df-crystallize" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ═══════ SESSION FLOW ═══════ -->
+        <mxCell id="df-label-session" value="&lt;b&gt;SESSION LIFECYCLE&lt;/b&gt;" style="text;strokeColor=none;fillColor=none;fontSize=14;fontStyle=1;align=left;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="390" width="250" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-sess-start" value="&lt;b&gt;Session Start&lt;/b&gt;&lt;br&gt;Read latest.md&lt;br&gt;Restore context" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="40" y="430" width="150" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-sess-work" value="&lt;b&gt;Working Session&lt;/b&gt;&lt;br&gt;Ask, ingest, explore&lt;br&gt;Write findings to wiki" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="260" y="440" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-sess-end" value="&lt;b&gt;Session End&lt;/b&gt;&lt;br&gt;Summarize session&lt;br&gt;Write latest.md&lt;br&gt;Archive previous" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="530" y="430" width="170" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-sess-next" value="&lt;b&gt;Next Session&lt;/b&gt;&lt;br&gt;Reads latest.md&lt;br&gt;Optionally restores" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="770" y="430" width="170" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-e9" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-sess-start" target="df-sess-work" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e10" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" source="df-sess-work" target="df-sess-end" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e11" value="latest.md" style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;fontSize=9;" edge="1" source="df-sess-end" target="df-sess-next" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ═══════ MEMORY CONSOLIDATION ═══════ -->
+        <mxCell id="df-label-memory" value="&lt;b&gt;MEMORY CONSOLIDATION TIERS&lt;/b&gt;" style="text;strokeColor=none;fillColor=none;fontSize=14;fontStyle=1;align=left;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="560" width="350" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-working" value="&lt;b&gt;Working&lt;/b&gt;&lt;br&gt;Raw observations&lt;br&gt;(current session)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="40" y="600" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-episodic" value="&lt;b&gt;Episodic&lt;/b&gt;&lt;br&gt;Session summaries&lt;br&gt;(sessions/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="280" y="600" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-semantic" value="&lt;b&gt;Semantic&lt;/b&gt;&lt;br&gt;Wiki pages&lt;br&gt;(wiki/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="520" y="600" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-procedural" value="&lt;b&gt;Procedural&lt;/b&gt;&lt;br&gt;Schema &amp;amp; patterns&lt;br&gt;(.schema.md)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="760" y="600" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="df-e12" value="session end" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="df-working" target="df-episodic" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e13" value="lint / promote" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="df-episodic" target="df-semantic" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="df-e14" value="pattern extraction" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=9;" edge="1" source="df-semantic" target="df-procedural" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Confidence labels -->
+        <mxCell id="df-conf-label" value="&lt;i&gt;← Lower confidence, shorter-lived  |  Higher confidence, longer-lived →&lt;/i&gt;" style="text;strokeColor=none;fillColor=none;fontSize=10;align=center;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="200" y="670" width="500" height="30" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

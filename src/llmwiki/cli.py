@@ -12,6 +12,7 @@ from rich.table import Table
 
 from llmwiki.config import KBEntry, Registry
 from llmwiki.kb import create_kb_scaffold, validate_kb
+from llmwiki.wiki import append_log, read_page, rebuild_index, write_page
 
 app = typer.Typer(
     name="llmwiki",
@@ -178,6 +179,86 @@ def kb_info(
             console.print(f"    • {issue}")
     else:
         console.print("  [green]Structure: valid[/green]")
+
+
+# ── Page commands ───────────────────────────────────────────
+
+
+def _resolve_kb_path(kb_name: str | None) -> Path:
+    """Resolve KB path from name or workspace, exit on failure."""
+    registry = _get_registry()
+    entry = registry.resolve(kb_name=kb_name, workspace=str(Path.cwd()))
+    if entry is None:
+        console.print("[red]No knowledge base found. Use --kb=name.[/red]")
+        raise typer.Exit(code=1)
+    return Path(entry.path)
+
+
+@app.command("write")
+def cmd_write(
+    page: Annotated[
+        str, typer.Argument(help="Wiki page path relative to KB (e.g. wiki/concepts/caching.md)")
+    ],
+    content: Annotated[
+        str | None, typer.Option("--content", "-c", help="Page body content")
+    ] = None,
+    title: Annotated[str | None, typer.Option("--title", help="Page title")] = None,
+    page_type: Annotated[str, typer.Option("--type", help="Page type")] = "concept",
+    tags: Annotated[str | None, typer.Option("--tags", help="Comma-separated tags")] = None,
+    confidence: Annotated[float, typer.Option("--confidence", help="Confidence 0.0-1.0")] = 0.5,
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    stdin: Annotated[bool, typer.Option("--stdin", help="Read content from stdin")] = False,
+) -> None:
+    """Write or update a wiki page."""
+    import sys
+
+    kb_path = _resolve_kb_path(kb)
+    page_path = kb_path / page
+
+    # Determine content
+    if stdin:
+        body = sys.stdin.read()
+    elif content is not None:
+        body = content
+    elif page_path.exists():
+        body = read_page(page_path).content
+    else:
+        body = ""
+
+    # Build metadata
+    tag_list = [t.strip() for t in tags.split(",")] if tags else []
+    metadata: dict[str, object] = {"type": page_type, "tags": tag_list, "confidence": confidence}
+    if title:
+        metadata["title"] = title
+
+    write_page(page_path, body, metadata)
+    append_log(kb_path, f"write {page}")
+    rebuild_index(kb_path)
+    console.print(f"[green]Wrote {page}[/green]")
+
+
+@app.command("read")
+def cmd_read(
+    page: Annotated[str, typer.Argument(help="Wiki page path relative to KB")],
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    meta_only: Annotated[bool, typer.Option("--meta", help="Show only frontmatter")] = False,
+) -> None:
+    """Read a wiki page."""
+    kb_path = _resolve_kb_path(kb)
+    page_path = kb_path / page
+
+    try:
+        post = read_page(page_path)
+    except FileNotFoundError:
+        console.print(f"[red]Page not found: {page}[/red]")
+        raise typer.Exit(code=1) from None
+
+    if meta_only:
+        import yaml
+
+        console.print(yaml.dump(dict(post.metadata), default_flow_style=False, sort_keys=False))
+    else:
+        console.print(post.content)
 
 
 @app.callback()

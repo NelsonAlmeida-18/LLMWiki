@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from llmwiki.config import KBEntry, Registry
+from llmwiki.ingest import ingest_source
 from llmwiki.kb import create_kb_scaffold, validate_kb
 from llmwiki.wiki import append_log, read_page, rebuild_index, write_page
 
@@ -259,6 +260,36 @@ def cmd_read(
         console.print(yaml.dump(dict(post.metadata), default_flow_style=False, sort_keys=False))
     else:
         console.print(post.content)
+
+
+@app.command("ingest")
+def cmd_ingest(
+    source: Annotated[Path, typer.Argument(help="Path to source file to ingest")],
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    no_copy: Annotated[bool, typer.Option("--no-copy", help="Don't copy source to raw/")] = False,
+) -> None:
+    """Ingest a source document into the knowledge base."""
+    kb_path = _resolve_kb_path(kb)
+
+    if not source.exists():
+        console.print(f"[red]Source file not found: {source}[/red]")
+        raise typer.Exit(code=1)
+    result = ingest_source(source, kb_path, copy_to_raw=not no_copy)
+
+    console.print(f"[green]Ingested '{source.name}'[/green]")
+    console.print(f"  Source page: {result.source_page.relative_to(kb_path)}")
+    if result.created_pages:
+        console.print(f"  Created {len(result.created_pages)} pages:")
+        for p in result.created_pages:
+            console.print(f"    • {p.relative_to(kb_path)}")
+    if result.skipped:
+        console.print(f"  Skipped (existing): {len(result.skipped)}")
+    if result.contradictions:
+        console.print(f"  [yellow]Contradictions ({len(result.contradictions)}):[/yellow]")
+        for c in result.contradictions:
+            console.print(
+                f"    • {c.page_path.name}: {c.field} ({c.existing_value} ≠ {c.new_value})"
+            )
 
 
 @app.callback()

@@ -24,6 +24,9 @@ app = typer.Typer(
 kb_app = typer.Typer(help="Manage knowledge bases.")
 app.add_typer(kb_app, name="kb")
 
+session_app = typer.Typer(help="Manage sessions.")
+app.add_typer(session_app, name="session")
+
 console = Console()
 
 # ── Shared state ────────────────────────────────────────────
@@ -362,6 +365,130 @@ def cmd_vectorize(
     total = embed_all(kb_path)
     append_log(kb_path, f"vectorize: {total} chunks embedded")
     console.print(f"[green]Embedded {total} chunks into vector store[/green]")
+
+
+# ── Session subcommands ─────────────────────────────────────
+
+
+@session_app.command("start")
+def session_start(
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+) -> None:
+    """Start a new session (or resume existing)."""
+    from llmwiki.session import start_session
+
+    kb_path = _resolve_kb_path(kb)
+    info = start_session(kb_path)
+    append_log(kb_path, f"session start: {info.title}")
+
+    if info.status == "active":
+        console.print(f"[green]Session active: {info.title}[/green]")
+    else:
+        console.print(f"[green]Resumed session: {info.title}[/green]")
+    console.print(f"  Path: {info.path}")
+
+
+@session_app.command("end")
+def session_end(
+    summary: Annotated[str, typer.Option("--summary", "-s", help="Session summary")] = "",
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+) -> None:
+    """End the active session, archive it, and consolidate observations."""
+    from llmwiki.session import consolidate_session, end_session
+
+    kb_path = _resolve_kb_path(kb)
+
+    try:
+        info = end_session(kb_path, summary=summary)
+    except FileNotFoundError:
+        console.print("[red]No active session to end.[/red]")
+        raise typer.Exit(code=1) from None
+
+    append_log(kb_path, f"session end: {info.title}")
+    console.print(f"[green]Session archived: {info.title}[/green]")
+    console.print(f"  Archive: {info.path}")
+
+    # Consolidate observations into a wiki page
+    page = consolidate_session(kb_path, info)
+    if page:
+        append_log(kb_path, f"session consolidate: {page.relative_to(kb_path)}")
+        console.print(f"  Consolidated to: {page.relative_to(kb_path)}")
+    elif not info.observations:
+        console.print("  [dim]No observations to consolidate.[/dim]")
+
+
+@session_app.command("latest")
+def session_latest(
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+) -> None:
+    """Show the current active session."""
+    from llmwiki.session import get_latest
+
+    kb_path = _resolve_kb_path(kb)
+    info = get_latest(kb_path)
+
+    if info is None:
+        console.print("[dim]No active session. Use 'llmwiki session start'.[/dim]")
+        return
+
+    console.print(f"[bold cyan]{info.title}[/bold cyan]")
+    console.print(f"  Status:  {info.status}")
+    console.print(f"  Started: {info.started}")
+    console.print(f"  Path:    {info.path}")
+    if info.observations:
+        console.print(f"  Observations: {len(info.observations)}")
+        for obs in info.observations[-5:]:
+            console.print(f"    • {obs}")
+
+
+@session_app.command("observe")
+def session_observe(
+    observation: Annotated[str, typer.Argument(help="Observation to record")],
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+) -> None:
+    """Add an observation to the active session."""
+    from llmwiki.session import add_observation
+
+    kb_path = _resolve_kb_path(kb)
+
+    try:
+        info = add_observation(kb_path, observation)
+    except FileNotFoundError:
+        console.print("[red]No active session. Use 'llmwiki session start' first.[/red]")
+        raise typer.Exit(code=1) from None
+
+    console.print(f"[green]Recorded observation ({len(info.observations)} total)[/green]")
+
+
+@session_app.command("list")
+def session_list(
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+) -> None:
+    """List archived sessions."""
+    from llmwiki.session import list_archived
+
+    kb_path = _resolve_kb_path(kb)
+    sessions = list_archived(kb_path)
+
+    if not sessions:
+        console.print("[dim]No archived sessions.[/dim]")
+        return
+
+    table = Table(title="Archived Sessions")
+    table.add_column("Title", style="cyan")
+    table.add_column("Started")
+    table.add_column("Observations", justify="right")
+    table.add_column("Summary")
+
+    for s in sessions:
+        table.add_row(
+            s.title,
+            s.started,
+            str(len(s.observations)),
+            s.summary[:60] + "…" if len(s.summary) > 60 else s.summary,
+        )
+
+    console.print(table)
 
 
 @app.callback()

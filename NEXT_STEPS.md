@@ -79,11 +79,11 @@ Hybrid RAG: BM25 + vector embeddings with reciprocal rank fusion.
 
 Bridge conversations so context persists across Copilot sessions.
 
-- [ ] **6.1** `session.py` — start (return `sessions/latest.md`), end (archive current, write new latest), latest (read latest)
-- [ ] **6.2** Session archive: move latest → `sessions/archive/YYYY-MM-DD-HHMMSS.md`
-- [ ] **6.3** Memory consolidation: working → episodic on session end
-- [ ] **6.4** CLI: `llmwiki session start`, `session end --summary "..."`, `session latest`
-- [ ] **6.5** Tests: session lifecycle, archive rotation
+- [X] **6.1** `session.py` — start (return `sessions/latest.md`), end (archive current, write new latest), latest (read latest)
+- [X] **6.2** Session archive: move latest → `sessions/archive/YYYY-MM-DD-HHMMSS.md`
+- [X] **6.3** Memory consolidation: working → episodic on session end
+- [X] **6.4** CLI: `llmwiki session start`, `session end --summary "..."`, `session latest`
+- [X] **6.5** Tests: session lifecycle, archive rotation
 
 ---
 
@@ -156,12 +156,15 @@ Depends on: config/registry (2), knowledge graph (10).
 
 ## Phase 12 — Polish & Packaging
 
-- [ ] **12.1** `--verbose` and `--format` global options
-- [ ] **12.2** Rich terminal output (tables, progress bars)
-- [ ] **12.3** Error messages and help text
-- [ ] **12.4** `llmwiki --version` and `llmwiki --help`
-- [ ] **12.5** PyPI-ready packaging, `pip install llmwiki` works
-- [ ] **12.6** Getting Started guide in README
+- [ ] **12.1** Add debugging mode with traces of activity
+- [ ] **12.2** Add LazyLoading to improve response times
+- [ ] **12.3** Add an agent that classifies the question as i.e. session based and enhance retrieval procedure
+- [ ] **12.4** `--verbose` and `--format` global options
+- [ ] **12.5** Rich terminal output (tables, progress bars)
+- [ ] **12.6** Error messages and help text
+- [ ] **12.7** `llmwiki --version` and `llmwiki --help`
+- [ ] **12.8** PyPI-ready packaging, `pip install llmwiki` works
+- [ ] **12.9** Getting Started guide in README
 
 ---
 

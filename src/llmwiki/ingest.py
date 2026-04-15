@@ -427,4 +427,14 @@ def ingest_source(
     )
     rebuild_index(kb_path)
 
+    # Auto-embed all new/updated pages
+    try:
+        from llmwiki.vectorize import embed_page
+
+        embed_page(source_page, kb_path)
+        for page in result.created_pages:
+            embed_page(page, kb_path)
+    except Exception:  # noqa: S110 — embedding is best-effort
+        pass
+
     return result

@@ -64,7 +64,11 @@ class Registry:
             self._entries = []
             return
         raw = yaml.safe_load(self._path.read_text()) or {}
-        self._entries = [KBEntry.from_dict(kb) for kb in raw.get("knowledge_bases", [])]
+        kb_list = raw.get("knowledge_bases", [])
+        if not isinstance(kb_list, list):
+            msg = f"Expected 'knowledge_bases' to be a list, got {type(kb_list).__name__}"
+            raise TypeError(msg)
+        self._entries = [KBEntry.from_dict(kb) for kb in kb_list]
 
     def _save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)

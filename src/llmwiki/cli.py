@@ -235,6 +235,15 @@ def cmd_write(
     write_page(page_path, body, metadata)
     append_log(kb_path, f"write {page}")
     rebuild_index(kb_path)
+
+    # Auto-embed the written page (best-effort)
+    try:
+        from llmwiki.vectorize import embed_page
+
+        embed_page(page_path, kb_path)
+    except Exception:  # noqa: S110 — embedding is best-effort
+        pass
+
     console.print(f"[green]Wrote {page}[/green]")
 
 
@@ -290,6 +299,69 @@ def cmd_ingest(
             console.print(
                 f"    • {c.page_path.name}: {c.field} ({c.existing_value} ≠ {c.new_value})"
             )
+
+
+@app.command("search")
+def cmd_search(
+    query: Annotated[str, typer.Argument(help="Search query")],
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    top: Annotated[int, typer.Option("--top", "-n", help="Number of results")] = 10,
+    mode: Annotated[
+        str,
+        typer.Option("--mode", "-m", help="Search mode: hybrid, bm25, or vector"),
+    ] = "hybrid",
+) -> None:
+    """Search the knowledge base."""
+    from llmwiki.search import bm25_search, hybrid_search, vector_search
+
+    kb_path = _resolve_kb_path(kb)
+
+    if mode == "bm25":
+        results = bm25_search(query, kb_path, top_n=top)
+    elif mode == "vector":
+        results = vector_search(query, kb_path, top_n=top)
+    else:
+        results = hybrid_search(query, kb_path, top_n=top)
+
+    if not results:
+        console.print("[dim]No results found.[/dim]")
+        return
+
+    table = Table(title=f"Search: {query}")
+    table.add_column("#", style="dim", width=3)
+    table.add_column("Title", style="cyan")
+    table.add_column("Type")
+    table.add_column("Score", justify="right")
+    table.add_column("Conf", justify="right")
+    table.add_column("Path", style="dim")
+
+    for i, r in enumerate(results, 1):
+        table.add_row(
+            str(i),
+            r.page_title,
+            r.page_type,
+            f"{r.score:.3f}",
+            f"{r.confidence:.1f}",
+            r.page_path,
+        )
+
+    console.print(table)
+
+    if results:
+        console.print(f"\n[bold]Top result snippet:[/bold]\n{results[0].snippet}")
+
+
+@app.command("vectorize")
+def cmd_vectorize(
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+) -> None:
+    """Rebuild the vector store for a knowledge base."""
+    from llmwiki.vectorize import embed_all
+
+    kb_path = _resolve_kb_path(kb)
+    total = embed_all(kb_path)
+    append_log(kb_path, f"vectorize: {total} chunks embedded")
+    console.print(f"[green]Embedded {total} chunks into vector store[/green]")
 
 
 @app.callback()

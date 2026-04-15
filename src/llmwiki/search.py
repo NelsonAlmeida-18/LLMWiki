@@ -1,1 +1,245 @@
-"""Hybrid search: BM25 + vector + optional graph traversal."""
+"""Hybrid search: BM25 + vector + reciprocal rank fusion.
+
+Design notes (MemPalace lessons applied):
+- BM25 works standalone — no vectors needed for basic search
+- Vector search gracefully falls back if collection is empty
+- Reciprocal rank fusion combines both streams
+- Lazy imports for heavy deps
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path  # noqa: TC003 — used at runtime
+
+import frontmatter
+
+# ── Result type ─────────────────────────────────────────────
+
+
+@dataclass
+class SearchResult:
+    """A single search result with score and context."""
+
+    page_path: str  # relative to KB root
+    page_title: str
+    page_type: str
+    snippet: str
+    score: float
+    confidence: float
+    source: str  # "bm25", "vector", or "hybrid"
+
+
+# ── BM25 search ────────────────────────────────────────────
+
+
+def _build_bm25_corpus(kb_path: Path) -> list[tuple[str, dict[str, str]]]:
+    """Build BM25 corpus from wiki pages. Returns [(text, metadata), ...]."""
+    wiki_dir = kb_path / "wiki"
+    if not wiki_dir.exists():
+        return []
+
+    corpus: list[tuple[str, dict[str, str]]] = []
+    for md_file in sorted(wiki_dir.rglob("*.md")):
+        if md_file.name == "index.md":
+            continue
+        try:
+            post = frontmatter.load(str(md_file))
+            title = str(post.metadata.get("title", md_file.stem))
+            page_type = str(post.metadata.get("type", "unknown"))
+            confidence = str(post.metadata.get("confidence", "0.5"))
+            rel = str(md_file.relative_to(kb_path))
+            text = f"{title}\n\n{post.content}"
+            corpus.append(
+                (
+                    text,
+                    {
+                        "page_path": rel,
+                        "page_title": title,
+                        "page_type": page_type,
+                        "confidence": confidence,
+                    },
+                )
+            )
+        except Exception:  # noqa: S112 — skip malformed pages
+            continue
+
+    return corpus
+
+
+def bm25_search(query: str, kb_path: Path, *, top_n: int = 10) -> list[SearchResult]:
+    """Search wiki pages using BM25 ranking."""
+    from rank_bm25 import BM25Plus
+
+    corpus = _build_bm25_corpus(kb_path)
+    if not corpus:
+        return []
+
+    tokenized = [re.sub(r"\W+", " ", doc.lower()).split() for doc, _meta in corpus]
+    bm25 = BM25Plus(tokenized)
+    query_tokens = re.sub(r"\W+", " ", query.lower()).split()
+    scores = bm25.get_scores(query_tokens)
+
+    # Pair scores with corpus, sort descending
+    scored = sorted(
+        zip(scores, corpus, strict=True),
+        key=lambda x: x[0],
+        reverse=True,
+    )
+
+    results: list[SearchResult] = []
+    for score, (text, meta) in scored[:top_n]:
+        if score <= 0:
+            break
+        snippet = _extract_snippet(text, query, max_len=200)
+        results.append(
+            SearchResult(
+                page_path=meta["page_path"],
+                page_title=meta["page_title"],
+                page_type=meta["page_type"],
+                snippet=snippet,
+                score=float(score),
+                confidence=float(meta["confidence"]),
+                source="bm25",
+            )
+        )
+
+    return results
+
+
+# ── Vector search ───────────────────────────────────────────
+
+
+def vector_search(query: str, kb_path: Path, *, top_n: int = 10) -> list[SearchResult]:
+    """Search wiki pages using vector similarity via ChromaDB."""
+    from llmwiki.vectorize import _get_collection
+
+    try:
+        collection = _get_collection(kb_path)
+        if collection.count() == 0:
+            return []
+    except Exception:  # graceful fallback if ChromaDB unavailable
+        return []
+
+    raw = collection.query(
+        query_texts=[query],
+        n_results=min(top_n, collection.count()),
+        include=["documents", "metadatas", "distances"],
+    )
+
+    results: list[SearchResult] = []
+    if not raw["documents"] or not raw["documents"][0]:
+        return results
+
+    for doc, meta, dist in zip(
+        raw["documents"][0],
+        raw["metadatas"][0],
+        raw["distances"][0],
+        strict=True,
+    ):
+        # ChromaDB cosine distance: 0 = identical, 2 = opposite
+        # Convert to similarity score: 1 - (distance / 2)
+        sim = 1.0 - (float(dist) / 2.0)
+        results.append(
+            SearchResult(
+                page_path=str(meta.get("source_page", "")),
+                page_title=str(meta.get("page_title", "")),
+                page_type=str(meta.get("page_type", "")),
+                snippet=doc[:200] if doc else "",
+                score=sim,
+                confidence=float(meta.get("confidence", 0.5)),
+                source="vector",
+            )
+        )
+
+    return results
+
+
+# ── Reciprocal Rank Fusion ──────────────────────────────────
+
+_RRF_K = 60  # standard RRF constant
+
+
+def hybrid_search(
+    query: str,
+    kb_path: Path,
+    *,
+    top_n: int = 10,
+) -> list[SearchResult]:
+    """Combine BM25 and vector search with reciprocal rank fusion.
+
+    Falls back to BM25-only if vector store is empty or unavailable.
+    """
+    bm25_results = bm25_search(query, kb_path, top_n=top_n * 2)
+    vec_results = vector_search(query, kb_path, top_n=top_n * 2)
+
+    if not bm25_results and not vec_results:
+        return []
+    if not vec_results:
+        return bm25_results[:top_n]
+    if not bm25_results:
+        return vec_results[:top_n]
+
+    # Build RRF scores keyed by page_path
+    rrf_scores: dict[str, float] = {}
+    result_map: dict[str, SearchResult] = {}
+
+    for rank, r in enumerate(bm25_results):
+        rrf_scores[r.page_path] = rrf_scores.get(r.page_path, 0) + 1.0 / (_RRF_K + rank + 1)
+        result_map[r.page_path] = r
+
+    for rank, r in enumerate(vec_results):
+        rrf_scores[r.page_path] = rrf_scores.get(r.page_path, 0) + 1.0 / (_RRF_K + rank + 1)
+        if r.page_path not in result_map:
+            result_map[r.page_path] = r
+
+    # Sort by fused score
+    ranked = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+
+    results: list[SearchResult] = []
+    for path, score in ranked[:top_n]:
+        base = result_map[path]
+        results.append(
+            SearchResult(
+                page_path=base.page_path,
+                page_title=base.page_title,
+                page_type=base.page_type,
+                snippet=base.snippet,
+                score=score,
+                confidence=base.confidence,
+                source="hybrid",
+            )
+        )
+
+    return results
+
+
+# ── Helpers ─────────────────────────────────────────────────
+
+
+def _extract_snippet(text: str, query: str, *, max_len: int = 200) -> str:
+    """Extract a relevant snippet from text around the first query term match."""
+    text_lower = text.lower()
+    terms = query.lower().split()
+
+    best_pos = -1
+    for term in terms:
+        pos = text_lower.find(term)
+        if pos >= 0:
+            best_pos = pos
+            break
+
+    if best_pos < 0:
+        return text[:max_len].strip()
+
+    start = max(0, best_pos - max_len // 2)
+    end = min(len(text), start + max_len)
+    snippet = text[start:end].strip()
+
+    if start > 0:
+        snippet = "..." + snippet
+    if end < len(text):
+        snippet = snippet + "..."
+
+    return snippet

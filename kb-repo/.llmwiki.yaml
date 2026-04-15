@@ -1,0 +1,6 @@
+name: llmwiki-repo
+description: Knowledge base for the LLMWiki repository
+tags:
+- repo
+- architecture
+- python

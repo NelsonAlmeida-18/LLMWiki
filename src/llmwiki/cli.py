@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -28,6 +30,23 @@ session_app = typer.Typer(help="Manage sessions.")
 app.add_typer(session_app, name="session")
 
 console = Console()
+
+# ── JSON output helper ──────────────────────────────────────
+
+_FMT = Annotated[str, typer.Option("--format", "-f", help="Output format: text or json")]
+
+
+def _json_print(data: object) -> None:
+    """Print data as JSON, converting Path objects to strings."""
+
+    def _default(obj: object) -> object:
+        if isinstance(obj, Path):
+            return str(obj)
+        msg = f"Object of type {type(obj).__name__} is not JSON serializable"
+        raise TypeError(msg)
+
+    click.echo(json.dumps(data, indent=2, default=_default))
+
 
 # ── Shared state ────────────────────────────────────────────
 
@@ -74,10 +93,16 @@ def kb_create(
 
 
 @kb_app.command("list")
-def kb_list() -> None:
+def kb_list(
+    fmt: _FMT = "text",
+) -> None:
     """List all registered knowledge bases."""
     registry = _get_registry()
     entries = registry.list_entries()
+
+    if fmt == "json":
+        _json_print([e.to_dict() for e in entries])
+        return
 
     if not entries:
         console.print("[dim]No knowledge bases registered.[/dim]")
@@ -161,6 +186,7 @@ def kb_link(
 @kb_app.command("info")
 def kb_info(
     kb: Annotated[str | None, typer.Option("--kb", help="KB name (or auto-detect)")] = None,
+    fmt: _FMT = "text",
 ) -> None:
     """Show details of the current or specified knowledge base."""
     registry = _get_registry()
@@ -169,6 +195,15 @@ def kb_info(
     if entry is None:
         console.print("[red]No knowledge base found for this workspace. Use --kb=name.[/red]")
         raise typer.Exit(code=1)
+
+    issues = validate_kb(Path(entry.path))
+
+    if fmt == "json":
+        data = entry.to_dict()
+        data["issues"] = issues
+        data["valid"] = len(issues) == 0
+        _json_print(data)
+        return
 
     console.print(f"[bold cyan]{entry.name}[/bold cyan]")
     console.print(f"  Path:        {entry.path}")
@@ -255,6 +290,7 @@ def cmd_read(
     page: Annotated[str, typer.Argument(help="Wiki page path relative to KB")],
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
     meta_only: Annotated[bool, typer.Option("--meta", help="Show only frontmatter")] = False,
+    fmt: _FMT = "text",
 ) -> None:
     """Read a wiki page."""
     kb_path = _resolve_kb_path(kb)
@@ -265,6 +301,10 @@ def cmd_read(
     except FileNotFoundError:
         console.print(f"[red]Page not found: {page}[/red]")
         raise typer.Exit(code=1) from None
+
+    if fmt == "json":
+        _json_print({"metadata": dict(post.metadata), "content": post.content})
+        return
 
     if meta_only:
         import yaml
@@ -279,6 +319,7 @@ def cmd_ingest(
     source: Annotated[Path, typer.Argument(help="Path to source file to ingest")],
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
     no_copy: Annotated[bool, typer.Option("--no-copy", help="Don't copy source to raw/")] = False,
+    fmt: _FMT = "text",
 ) -> None:
     """Ingest a source document into the knowledge base."""
     kb_path = _resolve_kb_path(kb)
@@ -287,6 +328,26 @@ def cmd_ingest(
         console.print(f"[red]Source file not found: {source}[/red]")
         raise typer.Exit(code=1)
     result = ingest_source(source, kb_path, copy_to_raw=not no_copy)
+
+    if fmt == "json":
+        _json_print(
+            {
+                "source_page": str(result.source_page.relative_to(kb_path)),
+                "created_pages": [str(p.relative_to(kb_path)) for p in result.created_pages],
+                "updated_pages": [str(p.relative_to(kb_path)) for p in result.updated_pages],
+                "skipped": result.skipped,
+                "contradictions": [
+                    {
+                        "page": str(c.page_path.name),
+                        "field": c.field,
+                        "existing": c.existing_value,
+                        "new": c.new_value,
+                    }
+                    for c in result.contradictions
+                ],
+            }
+        )
+        return
 
     console.print(f"[green]Ingested '{source.name}'[/green]")
     console.print(f"  Source page: {result.source_page.relative_to(kb_path)}")
@@ -313,6 +374,7 @@ def cmd_search(
         str,
         typer.Option("--mode", "-m", help="Search mode: hybrid, bm25, or vector"),
     ] = "hybrid",
+    fmt: _FMT = "text",
 ) -> None:
     """Search the knowledge base."""
     from llmwiki.search import bm25_search, hybrid_search, vector_search
@@ -325,6 +387,10 @@ def cmd_search(
         results = vector_search(query, kb_path, top_n=top)
     else:
         results = hybrid_search(query, kb_path, top_n=top)
+
+    if fmt == "json":
+        _json_print([asdict(r) for r in results])
+        return
 
     if not results:
         console.print("[dim]No results found.[/dim]")
@@ -373,6 +439,7 @@ def cmd_vectorize(
 @session_app.command("start")
 def session_start(
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
 ) -> None:
     """Start a new session (or resume existing)."""
     from llmwiki.session import start_session
@@ -380,6 +447,10 @@ def session_start(
     kb_path = _resolve_kb_path(kb)
     info = start_session(kb_path)
     append_log(kb_path, f"session start: {info.title}")
+
+    if fmt == "json":
+        _json_print(asdict(info))
+        return
 
     if info.status == "active":
         console.print(f"[green]Session active: {info.title}[/green]")
@@ -392,6 +463,7 @@ def session_start(
 def session_end(
     summary: Annotated[str, typer.Option("--summary", "-s", help="Session summary")] = "",
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
 ) -> None:
     """End the active session, archive it, and consolidate observations."""
     from llmwiki.session import consolidate_session, end_session
@@ -405,13 +477,21 @@ def session_end(
         raise typer.Exit(code=1) from None
 
     append_log(kb_path, f"session end: {info.title}")
-    console.print(f"[green]Session archived: {info.title}[/green]")
-    console.print(f"  Archive: {info.path}")
 
     # Consolidate observations into a wiki page
     page = consolidate_session(kb_path, info)
     if page:
         append_log(kb_path, f"session consolidate: {page.relative_to(kb_path)}")
+
+    if fmt == "json":
+        data = asdict(info)
+        data["consolidated"] = str(page.relative_to(kb_path)) if page else None
+        _json_print(data)
+        return
+
+    console.print(f"[green]Session archived: {info.title}[/green]")
+    console.print(f"  Archive: {info.path}")
+    if page:
         console.print(f"  Consolidated to: {page.relative_to(kb_path)}")
     elif not info.observations:
         console.print("  [dim]No observations to consolidate.[/dim]")
@@ -420,12 +500,17 @@ def session_end(
 @session_app.command("latest")
 def session_latest(
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
 ) -> None:
     """Show the current active session."""
     from llmwiki.session import get_latest
 
     kb_path = _resolve_kb_path(kb)
     info = get_latest(kb_path)
+
+    if fmt == "json":
+        _json_print(asdict(info) if info else None)
+        return
 
     if info is None:
         console.print("[dim]No active session. Use 'llmwiki session start'.[/dim]")
@@ -445,6 +530,7 @@ def session_latest(
 def session_observe(
     observation: Annotated[str, typer.Argument(help="Observation to record")],
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
 ) -> None:
     """Add an observation to the active session."""
     from llmwiki.session import add_observation
@@ -457,18 +543,27 @@ def session_observe(
         console.print("[red]No active session. Use 'llmwiki session start' first.[/red]")
         raise typer.Exit(code=1) from None
 
+    if fmt == "json":
+        _json_print({"observation_count": len(info.observations)})
+        return
+
     console.print(f"[green]Recorded observation ({len(info.observations)} total)[/green]")
 
 
 @session_app.command("list")
 def session_list(
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
 ) -> None:
     """List archived sessions."""
     from llmwiki.session import list_archived
 
     kb_path = _resolve_kb_path(kb)
     sessions = list_archived(kb_path)
+
+    if fmt == "json":
+        _json_print([asdict(s) for s in sessions])
+        return
 
     if not sessions:
         console.print("[dim]No archived sessions.[/dim]")

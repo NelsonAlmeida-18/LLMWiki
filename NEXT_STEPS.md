@@ -102,10 +102,10 @@ Wiki quality maintenance.
 
 Make Copilot the primary consumer of the CLI.
 
-- [ ] **8.1** Write `.github/copilot-instructions.md` — tell Copilot how to use LLMWiki (search before answering, crystallize insights, manage sessions)
-- [ ] **8.2** JSON output format (`--format=json`) for all CLI commands for structured Copilot parsing
-- [ ] **8.3** MCP server wrapper — expose LLMWiki as an MCP tool server for direct tool calls instead of shell-out
-- [ ] **8.4** End-to-end validation: Copilot shell-out → search → write → session flow
+- [X] **8.1** Write `.github/copilot-instructions.md` — tell Copilot how to use LLMWiki (search before answering, crystallize insights, manage sessions)
+- [X] **8.2** JSON output format (`--format=json`) for all CLI commands for structured Copilot parsing
+- [X] **8.3** MCP server wrapper — expose LLMWiki as an MCP tool server for direct tool calls instead of shell-out
+- [X] **8.4** End-to-end validation: Copilot shell-out → search → write → session flow
 
 ---
 
@@ -154,17 +154,26 @@ Depends on: config/registry (2), knowledge graph (10).
 
 ---
 
-## Phase 12 — Polish & Packaging
+## Phase 12 — Re-Integrate Copilot
 
-- [ ] **12.1** Add debugging mode with traces of activity
-- [ ] **12.2** Add LazyLoading to improve response times
-- [ ] **12.3** Add an agent that classifies the question as i.e. session based and enhance retrieval procedure
-- [ ] **12.4** `--verbose` and `--format` global options
-- [ ] **12.5** Rich terminal output (tables, progress bars)
-- [ ] **12.6** Error messages and help text
-- [ ] **12.7** `llmwiki --version` and `llmwiki --help`
-- [ ] **12.8** PyPI-ready packaging, `pip install llmwiki` works
-- [ ] **12.9** Getting Started guide in README
+ReIntegrate with Copilot to superseed and integrate cross kb knowledge
+
+- [ ] **12.1** Extend `.github/copilot-instructions.md` — tell Copilot to superseed known information if it is updated, still keep track of it and relate it (if some architectural decision was taken I want to know the previous decision and the new)
+
+---
+
+## Phase 13 — Polish & Packaging
+
+- [ ] **13.1** Add debugging mode with traces of activity
+- [ ] **13.2** Add LazyLoading to improve response times
+- [ ] 13.2.5 Change session based structure, should keep checkpoints when you feel like it is needed, sessions are not closed in most of the times.
+- [ ] **13.3** Add an agent that classifies the question as i.e. session based and enhance retrieval procedure (model could be configured)
+- [ ] **13.4** `--verbose` and `--format` global options
+- [ ] **13.5** Rich terminal output (tables, progress bars)
+- [ ] **13.6** Error messages and help text
+- [ ] **13.7** `llmwiki --version` and `llmwiki --help`
+- [ ] **13.8** PyPI-ready packaging, `pip install llmwiki` works
+- [ ] **13.9** Getting Started guide in README
 
 ---
 

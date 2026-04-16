@@ -1,11 +1,12 @@
 ---
 confidence: 0.93
+created: '2026-04-15'
 tags:
 - architecture
 - layout
 title: Repository Structure
 type: concept
-updated: '2026-04-14'
+updated: '2026-04-15'
 ---
 
 The repository is organized as a Python CLI package with docs, tests, and KB folders.

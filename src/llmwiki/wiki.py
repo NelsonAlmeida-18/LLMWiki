@@ -19,10 +19,7 @@ def parse_wikilinks(text: str) -> list[tuple[str, str | None]]:
 
     Returns list of (target, alias) tuples. alias is None for [[target]].
     """
-    return [
-        (m.group(1).strip(), m.group(2).strip() if m.group(2) else None)
-        for m in _WIKILINK_RE.finditer(text)
-    ]
+    return [(m.group(1).strip(), m.group(2).strip() if m.group(2) else None) for m in _WIKILINK_RE.finditer(text)]
 
 
 def resolve_wikilink(target: str, wiki_root: Path) -> Path | None:
@@ -63,6 +60,7 @@ def default_frontmatter(
         "confidence": confidence,
         "sources": sources or [],
         "supersedes": [],
+        "relationships": [],
     }
 
 

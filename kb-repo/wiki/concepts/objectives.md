@@ -1,11 +1,12 @@
 ---
 confidence: 0.9
+created: '2026-04-15'
 tags:
 - product
 - goals
 title: Project Objectives
 type: concept
-updated: '2026-04-14'
+updated: '2026-04-15'
 ---
 
 Primary objective: provide a persistent, compounding knowledge system for LLM agents.

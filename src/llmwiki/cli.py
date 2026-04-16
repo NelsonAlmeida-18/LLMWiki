@@ -235,12 +235,8 @@ def _resolve_kb_path(kb_name: str | None) -> Path:
 
 @app.command("write")
 def cmd_write(
-    page: Annotated[
-        str, typer.Argument(help="Wiki page path relative to KB (e.g. wiki/concepts/caching.md)")
-    ],
-    content: Annotated[
-        str | None, typer.Option("--content", "-c", help="Page body content")
-    ] = None,
+    page: Annotated[str, typer.Argument(help="Wiki page path relative to KB (e.g. wiki/concepts/caching.md)")],
+    content: Annotated[str | None, typer.Option("--content", "-c", help="Page body content")] = None,
     title: Annotated[str | None, typer.Option("--title", help="Page title")] = None,
     page_type: Annotated[str, typer.Option("--type", help="Page type")] = "concept",
     tags: Annotated[str | None, typer.Option("--tags", help="Comma-separated tags")] = None,
@@ -360,9 +356,7 @@ def cmd_ingest(
     if result.contradictions:
         console.print(f"  [yellow]Contradictions ({len(result.contradictions)}):[/yellow]")
         for c in result.contradictions:
-            console.print(
-                f"    • {c.page_path.name}: {c.field} ({c.existing_value} ≠ {c.new_value})"
-            )
+            console.print(f"    • {c.page_path.name}: {c.field} ({c.existing_value} ≠ {c.new_value})")
 
 
 @app.command("search")
@@ -418,6 +412,145 @@ def cmd_search(
 
     if results:
         console.print(f"\n[bold]Top result snippet:[/bold]\n{results[0].snippet}")
+
+
+@app.command("backlinks")
+def cmd_backlinks(
+    page: Annotated[str, typer.Argument(help="Page path relative to KB (e.g. wiki/concepts/caching.md)")],
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
+) -> None:
+    """Show all pages that link to the given page."""
+    from llmwiki.graph import build_graph
+
+    kb_path = _resolve_kb_path(kb)
+    graph = build_graph(kb_path)
+    incoming = graph.incoming(page)
+
+    if fmt == "json":
+        _json_print(
+            [
+                {
+                    "source": e.source,
+                    "type": e.rel_type,
+                    "confidence": e.confidence,
+                }
+                for e in incoming
+            ]
+        )
+        return
+
+    if not incoming:
+        console.print(f"[dim]No backlinks found for {page}[/dim]")
+        return
+
+    table = Table(title=f"Backlinks → {page}")
+    table.add_column("Source", style="cyan")
+    table.add_column("Type")
+    table.add_column("Confidence", justify="right")
+
+    for e in incoming:
+        table.add_row(e.source, e.rel_type, f"{e.confidence:.2f}")
+
+    console.print(table)
+
+
+@app.command("graph")
+def cmd_graph(
+    page: Annotated[str, typer.Argument(help="Starting page path relative to KB")],
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    depth: Annotated[int, typer.Option("--depth", "-d", help="Max traversal depth")] = 2,
+    rel_type: Annotated[str | None, typer.Option("--type", "-t", help="Filter by relationship type")] = None,
+    fmt: _FMT = "text",
+) -> None:
+    """Explore the knowledge graph from a starting page."""
+    from llmwiki.graph import build_graph
+
+    kb_path = _resolve_kb_path(kb)
+    graph = build_graph(kb_path)
+    reachable = graph.walk([page], max_depth=depth, rel_type=rel_type)
+
+    if fmt == "json":
+        outgoing = graph.outgoing(page)
+        incoming = graph.incoming(page)
+        _json_print(
+            {
+                "page": page,
+                "reachable": reachable,
+                "outgoing": [{"target": e.target, "type": e.rel_type, "confidence": e.confidence} for e in outgoing],
+                "incoming": [{"source": e.source, "type": e.rel_type, "confidence": e.confidence} for e in incoming],
+            }
+        )
+        return
+
+    if not reachable:
+        console.print(f"[dim]No connected pages found from {page}[/dim]")
+        return
+
+    console.print(f"[bold]Graph from {page} (depth={depth}):[/bold]\n")
+    for p in reachable:
+        marker = " [bold cyan]←[/bold cyan]" if p == page else ""
+        console.print(f"  • {p}{marker}")
+
+
+@app.command("lint")
+def cmd_lint(
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fix: Annotated[bool, typer.Option("--fix", help="Auto-fix safe issues")] = False,
+    fmt: _FMT = "text",
+) -> None:
+    """Run health checks on the knowledge base."""
+    from llmwiki.lint import lint_kb
+
+    kb_path = _resolve_kb_path(kb)
+    report = lint_kb(kb_path, fix=fix)
+
+    if fmt == "json":
+        _json_print(
+            {
+                "pages_checked": report.pages_checked,
+                "errors": report.error_count,
+                "warnings": report.warning_count,
+                "fixes_applied": report.fixes_applied,
+                "issues": [
+                    {
+                        "page": i.page,
+                        "rule": i.rule,
+                        "severity": i.severity,
+                        "message": i.message,
+                        "fixable": i.fixable,
+                    }
+                    for i in report.issues
+                ],
+            }
+        )
+        return
+
+    if not report.issues:
+        console.print(f"[green]✓ {report.pages_checked} pages checked — no issues found[/green]")
+        return
+
+    table = Table(title=f"Lint: {report.pages_checked} pages, {report.error_count} errors, {report.warning_count} warnings")
+    table.add_column("Severity", width=8)
+    table.add_column("Rule", style="cyan")
+    table.add_column("Page", style="dim")
+    table.add_column("Message")
+
+    for issue in report.issues:
+        sev_style = "red bold" if issue.severity == "error" else "yellow"
+        table.add_row(
+            f"[{sev_style}]{issue.severity}[/{sev_style}]",
+            issue.rule,
+            issue.page,
+            issue.message,
+        )
+
+    console.print(table)
+
+    if report.fixes_applied:
+        console.print(f"\n[green]✓ {report.fixes_applied} fix(es) applied[/green]")
+    elif report.fixable_count and not fix:
+        console.print(f"\n[dim]{report.fixable_count} issue(s) are auto-fixable. Run with --fix to apply.[/dim]")
 
 
 @app.command("vectorize")

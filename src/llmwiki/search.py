@@ -156,6 +156,72 @@ def vector_search(query: str, kb_path: Path, *, top_n: int = 10) -> list[SearchR
     return results
 
 
+# ── Graph search ────────────────────────────────────────────
+
+
+def graph_search(
+    seed_results: list[SearchResult],
+    kb_path: Path,
+    *,
+    top_n: int = 10,
+    max_depth: int = 1,
+) -> list[SearchResult]:
+    """Expand seed results by walking the knowledge graph.
+
+    For each seed result, follows typed relationships to find structurally
+    related pages, returning them as scored search results.
+    """
+    from llmwiki.graph import build_graph
+
+    if not seed_results:
+        return []
+
+    graph = build_graph(kb_path)
+    if not graph.nodes:
+        return []
+
+    seeds = [r.page_path for r in seed_results]
+    reachable = graph.walk(seeds, max_depth=max_depth)
+
+    # Remove pages already in seed results
+    seed_set = set(seeds)
+    new_pages = [p for p in reachable if p not in seed_set]
+
+    results: list[SearchResult] = []
+    for page_rel in new_pages[:top_n]:
+        page_path = kb_path / page_rel
+        if not page_path.exists():
+            continue
+        try:
+            post = frontmatter.load(str(page_path))
+            title = str(post.metadata.get("title", page_path.stem))
+            page_type = str(post.metadata.get("type", "unknown"))
+            confidence = float(post.metadata.get("confidence", 0.5))
+            snippet = post.content[:200].strip() if post.content else ""
+        except Exception:  # noqa: S112
+            continue
+
+        # Score based on number of edges connecting to seeds
+        n_edges = sum(1 for e in graph.incoming(page_rel) if e.source in seed_set) + sum(1 for e in graph.outgoing(page_rel) if e.target in seed_set)
+        score = float(n_edges)
+
+        results.append(
+            SearchResult(
+                page_path=page_rel,
+                page_title=title,
+                page_type=page_type,
+                snippet=snippet,
+                score=score,
+                confidence=confidence,
+                source="graph",
+            )
+        )
+
+    # Sort by score descending
+    results.sort(key=lambda r: r.score, reverse=True)
+    return results[:top_n]
+
+
 # ── Reciprocal Rank Fusion ──────────────────────────────────
 
 _RRF_K = 60  # standard RRF constant
@@ -190,6 +256,14 @@ def hybrid_search(
         result_map[r.page_path] = r
 
     for rank, r in enumerate(vec_results):
+        rrf_scores[r.page_path] = rrf_scores.get(r.page_path, 0) + 1.0 / (_RRF_K + rank + 1)
+        if r.page_path not in result_map:
+            result_map[r.page_path] = r
+
+    # 3rd stream: graph expansion from top BM25+vector seeds
+    seed_results = bm25_results[:5] + vec_results[:5]
+    graph_results = graph_search(seed_results, kb_path, top_n=top_n * 2)
+    for rank, r in enumerate(graph_results):
         rrf_scores[r.page_path] = rrf_scores.get(r.page_path, 0) + 1.0 / (_RRF_K + rank + 1)
         if r.page_path not in result_map:
             result_map[r.page_path] = r

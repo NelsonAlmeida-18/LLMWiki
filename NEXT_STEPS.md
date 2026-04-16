@@ -91,10 +91,18 @@ Bridge conversations so context persists across Copilot sessions.
 
 Wiki quality maintenance.
 
-- [ ] **7.1** `lint.py` — orphan pages, stale claims, broken wikilinks, missing cross-refs, contradictions
-- [ ] **7.2** Auto-fix mode for safe fixes (broken links, orphan cleanup)
-- [ ] **7.3** CLI: `llmwiki lint [--fix]`
-- [ ] **7.4** Tests: each lint rule with fixture vaults
+> **Why deferred**: Originally planned before the knowledge graph (Phase 10),
+> but the most valuable lint rules — orphan detection, graph-based cross-ref
+> checks, confidence decay — required the graph infrastructure.  Core structural
+> checks (orphans, broken wikilinks, stale confidence) were first implemented as
+> part of Phase 10.  Phase 7 was completed afterwards, adding frontmatter
+> validation, contradiction detection, missing cross-ref checks, auto-fix mode,
+> and a dedicated test suite.
+
+- [X] **7.1** `lint.py` — orphan pages, stale claims, broken wikilinks, missing cross-refs, contradictions, frontmatter validation, invalid types/confidence
+- [X] **7.2** Auto-fix mode for safe fixes (broken wikilinks → plain text, missing fields → defaults, missing cross-refs → back-links)
+- [X] **7.3** CLI: `llmwiki lint [--fix] [--format json]`
+- [X] **7.4** Tests: each lint rule with fixture vaults (`tests/test_lint.py` — 26 tests)
 
 ---
 
@@ -124,17 +132,17 @@ Make Copilot the primary consumer of the CLI.
 Turn untyped wikilinks into a typed relationship graph with lifecycle semantics.
 Depends on: wiki I/O (3), ingest (4), search (5), lint (7).
 
-- [ ] **10.1** Extend frontmatter schema with `relationships` field — list of `{target, type, confidence, source, updated}` edges
-- [ ] **10.2** Define core relationship types: `uses`, `depends_on`, `related_to`, `contradicts`, `supersedes`, `caused`, `fixed`
-- [ ] **10.3** `graph.py` — in-memory graph built from frontmatter `relationships` + parsed wikilinks; backlink index; adjacency queries
-- [ ] **10.4** Backlinks CLI: `llmwiki backlinks <page>` — show all pages that link to a given page
-- [ ] **10.5** Auto-extract typed relationships during ingest — upgrade entity↔source links from untyped wikilinks to typed edges
-- [ ] **10.6** Populate `supersedes` field — when contradiction detection fires and new content wins, mark old page as superseded
-- [ ] **10.7** Confidence lifecycle — time-based decay (Ebbinghaus curve), reinforcement on re-confirmation from new sources, access-based refresh
-- [ ] **10.8** Graph-aware search — 3rd search stream alongside BM25/vector: walk typed edges from seed results to find structurally related pages; fuse via RRF
-- [ ] **10.9** Enhanced contradiction detection — semantic comparison of page content (not just metadata field divergence)
-- [ ] **10.10** Lint integration — `llmwiki lint` checks for orphan nodes, broken relationship targets, stale confidence scores, unresolved contradictions
-- [ ] **10.11** Tests: graph construction, backlink queries, typed edge CRUD, confidence decay/reinforcement, graph search stream, supersession chains
+- [X] **10.1** Extend frontmatter schema with `relationships` field — list of `{target, type, confidence, source, updated}` edges
+- [X] **10.2** Define core relationship types: `uses`, `depends_on`, `related_to`, `contradicts`, `supersedes`, `caused`, `fixed`
+- [X] **10.3** `graph.py` — in-memory graph built from frontmatter `relationships` + parsed wikilinks; backlink index; adjacency queries
+- [X] **10.4** Backlinks CLI: `llmwiki backlinks <page>` — show all pages that link to a given page
+- [X] **10.5** Auto-extract typed relationships during ingest — upgrade entity↔source links from untyped wikilinks to typed edges
+- [X] **10.6** Populate `supersedes` field — when contradiction detection fires and new content wins, mark old page as superseded
+- [X] **10.7** Confidence lifecycle — time-based decay (Ebbinghaus curve), reinforcement on re-confirmation from new sources, access-based refresh
+- [X] **10.8** Graph-aware search — 3rd search stream alongside BM25/vector: walk typed edges from seed results to find structurally related pages; fuse via RRF
+- [X] **10.9** Enhanced contradiction detection — semantic comparison of page content (not just metadata field divergence)
+- [X] **10.10** Lint integration — `llmwiki lint` checks for orphan nodes, broken relationship targets, stale confidence scores, unresolved contradictions
+- [X] **10.11** Tests: graph construction, backlink queries, typed edge CRUD, confidence decay/reinforcement, graph search stream, supersession chains
 
 ---
 

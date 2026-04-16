@@ -1,11 +1,12 @@
 ---
 confidence: 0.88
+created: '2026-04-15'
 tags:
 - architecture
 - decisions
 title: Notable Technical Decisions
 type: exploration
-updated: '2026-04-14'
+updated: '2026-04-15'
 ---
 
 This page captures explicit and implicit decisions visible in docs and code.

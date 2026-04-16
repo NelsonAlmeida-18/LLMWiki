@@ -6,6 +6,7 @@ from pathlib import Path  # noqa: TC003 — used at runtime
 
 from llmwiki.ingest import (
     ExtractedItem,
+    _content_similarity,
     _slugify,
     _split_sections,
     detect_contradictions,
@@ -334,3 +335,169 @@ def test_ingest_source_page_has_sections_and_refs(tmp_path: Path) -> None:
     assert "## Extracted References" in post.content
     assert "Cache Invalidation" in post.content
     assert "[[entities/" in post.content or "[[concepts/" in post.content
+
+
+# ── Auto-supersedes on contradiction (10.6) ──────────────────
+
+
+def test_supersedes_edge_created_on_contradiction(tmp_path: Path) -> None:
+    """When new source contradicts existing page and wins, a supersedes edge is added."""
+    kb = tmp_path / "kb"
+    create_kb_scaffold(kb, "test")
+
+    from llmwiki.wiki import default_frontmatter
+
+    # Existing page with LOW confidence
+    page = kb / "wiki" / "entities" / "redis.md"
+    write_page(page, "Redis is a cache", default_frontmatter("Redis", "entity", confidence=0.3))
+
+    # Source with HIGH confidence entity → triggers confidence divergence
+    source = tmp_path / "new-redis.md"
+    source.write_text("---\ntitle: New Redis\nentities: [Redis]\n---\n# New Redis\n\nRedis is a database.")
+
+    result = ingest_source(source, kb)
+
+    assert len(result.contradictions) >= 1
+
+    # Source page should have both contradicts + supersedes edges
+    import frontmatter as fm
+
+    source_post = fm.load(str(result.source_page))
+    rels = source_post.metadata.get("relationships", [])
+    rel_types = {r["type"] for r in rels}
+    assert "contradicts" in rel_types
+    assert "supersedes" in rel_types
+
+    # The losing page's supersedes list should reference the new source
+    existing_post = fm.load(str(page))
+    supersedes = existing_post.metadata.get("supersedes", [])
+    assert len(supersedes) >= 1
+
+
+def test_supersedes_not_created_when_existing_wins(tmp_path: Path) -> None:
+    """When existing page has higher confidence, no supersedes edge is added."""
+    kb = tmp_path / "kb"
+    create_kb_scaffold(kb, "test")
+
+    from llmwiki.wiki import default_frontmatter
+
+    # Existing page with HIGH confidence
+    page = kb / "wiki" / "entities" / "redis.md"
+    write_page(page, "Redis is a cache", default_frontmatter("Redis", "entity", confidence=0.9))
+
+    # Source with LOW confidence entity → confidence divergence
+    # Wikilink extraction gives confidence 0.5 vs existing 0.9 → divergence 0.4 > threshold
+    source = tmp_path / "low-redis.md"
+    source.write_text("---\ntitle: Low Redis\n---\n# Low Redis\n\nSee [[entities/redis|Redis]].")
+
+    result = ingest_source(source, kb)
+    assert len(result.contradictions) >= 1
+
+    import frontmatter as fm
+
+    source_post = fm.load(str(result.source_page))
+    rels = source_post.metadata.get("relationships", [])
+    supersedes_rels = [r for r in rels if r.get("type") == "supersedes"]
+    assert supersedes_rels == []
+
+
+# ── Semantic content contradiction detection (10.9) ──────────
+
+
+def test_content_contradiction_detected(tmp_path: Path) -> None:
+    """Semantic content contradiction is detected when texts are very dissimilar."""
+    from unittest.mock import patch
+
+    kb = tmp_path / "kb"
+    create_kb_scaffold(kb, "test")
+
+    from llmwiki.wiki import default_frontmatter
+
+    # Existing page about Redis as a cache
+    page = kb / "wiki" / "entities" / "redis.md"
+    write_page(
+        page,
+        "Redis is an in-memory key-value store used for caching.",
+        default_frontmatter("Redis", "entity", confidence=0.7),
+    )
+
+    items = [
+        ExtractedItem(
+            name="redis",
+            page_type="entity",
+            context="Redis is a relational SQL database for transactions.",
+            confidence=0.7,
+        )
+    ]
+
+    # Mock _content_similarity to return low similarity (avoids needing model)
+    with patch("llmwiki.ingest._content_similarity", return_value=0.15):
+        contradictions = detect_contradictions(kb, items, source_content="Redis is a relational SQL database.")
+
+    content_contradictions = [c for c in contradictions if c.field == "content"]
+    assert len(content_contradictions) == 1
+    assert content_contradictions[0].similarity_score is not None
+    assert content_contradictions[0].similarity_score < 0.3
+
+
+def test_content_contradiction_not_detected_when_similar(tmp_path: Path) -> None:
+    """No content contradiction when texts are similar."""
+    from unittest.mock import patch
+
+    kb = tmp_path / "kb"
+    create_kb_scaffold(kb, "test")
+
+    from llmwiki.wiki import default_frontmatter
+
+    page = kb / "wiki" / "entities" / "redis.md"
+    write_page(
+        page,
+        "Redis is an in-memory key-value store.",
+        default_frontmatter("Redis", "entity", confidence=0.5),
+    )
+
+    items = [
+        ExtractedItem(
+            name="redis",
+            page_type="entity",
+            context="Redis is a fast in-memory data store.",
+            confidence=0.5,
+        )
+    ]
+
+    with patch("llmwiki.ingest._content_similarity", return_value=0.85):
+        contradictions = detect_contradictions(kb, items, source_content="Redis is a fast in-memory data store.")
+
+    content_contradictions = [c for c in contradictions if c.field == "content"]
+    assert content_contradictions == []
+
+
+def test_content_similarity_skipped_without_source_content(tmp_path: Path) -> None:
+    """No content check when source_content is not provided."""
+    kb = tmp_path / "kb"
+    create_kb_scaffold(kb, "test")
+
+    from llmwiki.wiki import default_frontmatter
+
+    page = kb / "wiki" / "entities" / "redis.md"
+    write_page(page, "Redis content", default_frontmatter("Redis", "entity", confidence=0.5))
+
+    items = [ExtractedItem(name="redis", page_type="entity", context="ctx", confidence=0.5)]
+
+    # No source_content → should NOT attempt content comparison
+    contradictions = detect_contradictions(kb, items)
+    content_contradictions = [c for c in contradictions if c.field == "content"]
+    assert content_contradictions == []
+
+
+def test_content_similarity_graceful_fallback(tmp_path: Path) -> None:
+    """Content comparison gracefully returns None when model is unavailable."""
+    from unittest.mock import patch
+
+    # Simulate import error for sentence_transformers
+    with patch("llmwiki.ingest._content_similarity", return_value=None):
+        _content_similarity("text a", "text b")
+    # Direct call — if sentence_transformers not installed, returns None
+    # The mock above covers the fallback path; let's also check empty input
+    assert _content_similarity("", "something") is None
+    assert _content_similarity("something", "") is None

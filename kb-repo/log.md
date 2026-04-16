@@ -27,3 +27,19 @@ Chronological append-only log of operations.
 - [2026-04-15 13:29:39 UTC] ingest KB_BIG_TEST_CASE_QA_BEHAVIOR.md: source page + 0 new, 0 contradictions
 - [2026-04-15 13:39:40 UTC] session start: Session 2026-04-15-132654-640526
 - [2026-04-15 13:39:40 UTC] session end: Session 2026-04-15-132654-640526
+- [2026-04-15 14:20:31 UTC] session start: Session 2026-04-15-142031-196229
+- [2026-04-15 14:20:50 UTC] session start: Session 2026-04-15-142031-196229
+- [2026-04-15 14:21:29 UTC] session start: Session 2026-04-15-142031-196229
+- [2026-04-15 14:21:48 UTC] session start: Session 2026-04-15-142031-196229
+- [2026-04-15 14:22:08 UTC] session start: Session 2026-04-15-142031-196229
+- [2026-04-15 14:32:52 UTC] session start: Session 2026-04-15-142031-196229
+- [2026-04-15 14:34:20 UTC] write wiki/concepts/knowledge-graph.md
+- [2026-04-15 14:34:49 UTC] write wiki/concepts/confidence-lifecycle.md
+- [2026-04-15 14:35:09 UTC] write wiki/concepts/lint-system.md
+- [2026-04-15 14:35:16 UTC] session end: Session 2026-04-15-142031-196229
+- [2026-04-15 14:35:16 UTC] session consolidate: wiki/sources/session-2026-04-15-142031-UTC.md
+- [2026-04-15 15:17:40 UTC] session start: Session 2026-04-15-151740-910695
+- [2026-04-15 15:18:34 UTC] write wiki/concepts/lint-system.md
+- [2026-04-15 15:18:42 UTC] session end: Session 2026-04-15-151740-910695
+- [2026-04-15 15:18:42 UTC] session consolidate: wiki/sources/session-2026-04-15-151740-UTC.md
+- [2026-04-16 17:37:24 UTC] session start: Session 2026-04-16-173724-896725

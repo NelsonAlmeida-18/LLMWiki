@@ -6,6 +6,7 @@ entities/concepts, creates wiki pages, and detects contradictions.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -13,6 +14,7 @@ from pathlib import Path  # noqa: TC003 — used at runtime
 
 import frontmatter
 
+from llmwiki.graph import add_relationship
 from llmwiki.wiki import (
     append_log,
     default_frontmatter,
@@ -60,9 +62,10 @@ class Contradiction:
     """A detected conflict between new and existing wiki content."""
 
     page_path: Path
-    field: str
+    field: str  # "confidence", "type", or "content"
     existing_value: str
     new_value: str
+    similarity_score: float | None = None  # cosine similarity for content contradictions
 
 
 @dataclass
@@ -227,14 +230,45 @@ def _slugify(name: str) -> str:
 
 # ── Contradiction detection ─────────────────────────────────
 
+# Threshold below which content is considered contradictory (cosine similarity)
+_CONTENT_CONTRADICTION_THRESHOLD = 0.3
+
+
+def _content_similarity(text_a: str, text_b: str) -> float | None:
+    """Compute cosine similarity between two texts using sentence-transformers.
+
+    Returns None if the embedding model is unavailable.
+    """
+    if not text_a.strip() or not text_b.strip():
+        return None
+    try:
+        from sentence_transformers import SentenceTransformer
+
+        model = SentenceTransformer("all-MiniLM-L6-v2")
+        embeddings = model.encode([text_a, text_b])
+        # Cosine similarity from dot product of normalized vectors
+        import numpy as np  # type: ignore[import-not-found]
+
+        a, b = embeddings[0], embeddings[1]
+        dot = float(np.dot(a, b))
+        norm = float(np.linalg.norm(a) * np.linalg.norm(b))
+        return dot / norm if norm > 0 else 0.0
+    except Exception:
+        return None
+
 
 def detect_contradictions(
     kb_path: Path,
     items: list[ExtractedItem],
+    *,
+    source_content: str = "",
 ) -> list[Contradiction]:
     """Check extracted items against existing wiki pages for conflicts.
 
-    Detects confidence divergence (> 0.3) and type mismatches.
+    Detects:
+    - Confidence divergence (> 0.3)
+    - Type mismatches
+    - Content contradictions (low semantic similarity when source_content provided)
     """
     contradictions: list[Contradiction] = []
     wiki_dir = kb_path / "wiki"
@@ -273,6 +307,23 @@ def detect_contradictions(
                 )
             )
 
+        # Semantic content comparison
+        if source_content:
+            existing_text = existing.content.strip()
+            # Use item context as the comparison text; fall back to full source
+            new_text = item.context if item.context else source_content
+            sim = _content_similarity(existing_text, new_text)
+            if sim is not None and sim < _CONTENT_CONTRADICTION_THRESHOLD:
+                contradictions.append(
+                    Contradiction(
+                        page_path=page_path,
+                        field="content",
+                        existing_value=existing_text[:200],
+                        new_value=new_text[:200],
+                        similarity_score=sim,
+                    )
+                )
+
     return contradictions
 
 
@@ -301,19 +352,7 @@ def _create_source_page(
             section_lines.append(f"- {s.heading}")
     sections_text = "\n".join(section_lines) if section_lines else "*No sections.*"
 
-    content = (
-        f"# {doc.title}\n"
-        f"\n"
-        f"Source: `{doc.path.name}`\n"
-        f"\n"
-        f"## Sections\n"
-        f"\n"
-        f"{sections_text}\n"
-        f"\n"
-        f"## Extracted References\n"
-        f"\n"
-        f"{refs_section}\n"
-    )
+    content = f"# {doc.title}\n\nSource: `{doc.path.name}`\n\n## Sections\n\n{sections_text}\n\n## Extracted References\n\n{refs_section}\n"
 
     metadata = default_frontmatter(
         title=doc.title,
@@ -324,6 +363,20 @@ def _create_source_page(
     )
 
     write_page(page_path, content, metadata)
+
+    # Add typed relationships from source to each extracted item
+    for item in items:
+        subdir = "entities" if item.page_type == "entity" else "concepts"
+        target_rel = f"wiki/{subdir}/{_slugify(item.name)}.md"
+        with contextlib.suppress(Exception):
+            add_relationship(
+                page_path,
+                target_rel,
+                "references",
+                confidence=item.confidence,
+                source_doc=doc.path.name,
+            )
+
     return page_path
 
 
@@ -344,15 +397,7 @@ def _create_item_page(
         return None
 
     title = item.name.replace("-", " ").title()
-    content = (
-        f"# {title}\n"
-        f"\n"
-        f"{item.context}\n"
-        f"\n"
-        f"## Sources\n"
-        f"\n"
-        f"- [[sources/{_slugify(source_title)}|{source_title}]]\n"
-    )
+    content = f"# {title}\n\n{item.context}\n\n## Sources\n\n- [[sources/{_slugify(source_title)}|{source_title}]]\n"
 
     metadata = default_frontmatter(
         title=title,
@@ -362,6 +407,18 @@ def _create_item_page(
     )
 
     write_page(page_path, content, metadata)
+
+    # Add typed back-reference from item page to source page
+    source_rel = f"wiki/sources/{_slugify(source_title)}.md"
+    with contextlib.suppress(Exception):
+        add_relationship(
+            page_path,
+            source_rel,
+            "references",
+            confidence=item.confidence,
+            source_doc=source_title,
+        )
+
     return page_path
 
 
@@ -401,7 +458,7 @@ def ingest_source(
 
     doc = parse_source(source_path)
     items = extract_items(doc)
-    contradictions = detect_contradictions(kb_path, items)
+    contradictions = detect_contradictions(kb_path, items, source_content=doc.content)
 
     source_slug = _slugify(doc.title)
     source_existed = (kb_path / "wiki" / "sources" / f"{source_slug}.md").exists()
@@ -419,11 +476,55 @@ def ingest_source(
         else:
             result.skipped.append(item.name)
 
+    # Record contradicts/supersedes relationships for detected contradictions
+    for c in contradictions:
+        source_rel = f"wiki/sources/{source_slug}.md"
+        target_rel = str(c.page_path.relative_to(kb_path))
+        with contextlib.suppress(Exception):
+            add_relationship(
+                source_page,
+                target_rel,
+                "contradicts",
+                confidence=0.7,
+                source_doc=doc.path.name,
+            )
+
+        # Auto-populate supersedes: new source wins when its items have
+        # higher or equal confidence than the existing page.
+        try:
+            existing_post = read_page(c.page_path)
+            existing_conf = float(existing_post.metadata.get("confidence", 0.5))
+            # Find the item that triggered this contradiction
+            new_conf = existing_conf  # default: tie
+            for item in items:
+                subdir = "entities" if item.page_type == "entity" else "concepts"
+                item_path = kb_path / "wiki" / subdir / f"{_slugify(item.name)}.md"
+                if item_path == c.page_path:
+                    new_conf = item.confidence
+                    break
+
+            if new_conf >= existing_conf:
+                # New source wins → source page supersedes old page
+                add_relationship(
+                    source_page,
+                    target_rel,
+                    "supersedes",
+                    confidence=0.8,
+                    source_doc=doc.path.name,
+                )
+                # Update the losing page's supersedes list
+                supersedes_list: list[str] = list(existing_post.metadata.get("supersedes", []))
+                if source_rel not in supersedes_list:
+                    supersedes_list.append(source_rel)
+                    existing_post.metadata["supersedes"] = supersedes_list
+                    c.page_path.write_text(frontmatter.dumps(existing_post))
+        except Exception:  # noqa: S110 — best-effort
+            pass
+
     n_created = len(result.created_pages)
     append_log(
         kb_path,
-        f"ingest {source_path.name}: source page + {n_created} new, "
-        f"{len(contradictions)} contradictions",
+        f"ingest {source_path.name}: source page + {n_created} new, {len(contradictions)} contradictions",
     )
     rebuild_index(kb_path)
 

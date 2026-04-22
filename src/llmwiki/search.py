@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path  # noqa: TC003 — used at runtime
+from pathlib import Path
 
 import frontmatter
 
@@ -28,7 +28,9 @@ class SearchResult:
     snippet: str
     score: float
     confidence: float
-    source: str  # "bm25", "vector", or "hybrid"
+    source: str  # "bm25", "vector", "hybrid", "federated"
+    kb_name: str = ""  # populated for federated search
+    scope: str = "shared"  # "shared" or "private"
 
 
 # ── BM25 search ────────────────────────────────────────────
@@ -49,6 +51,7 @@ def _build_bm25_corpus(kb_path: Path) -> list[tuple[str, dict[str, str]]]:
             title = str(post.metadata.get("title", md_file.stem))
             page_type = str(post.metadata.get("type", "unknown"))
             confidence = str(post.metadata.get("confidence", "0.5"))
+            scope = str(post.metadata.get("scope", "shared"))
             rel = str(md_file.relative_to(kb_path))
             text = f"{title}\n\n{post.content}"
             corpus.append(
@@ -59,6 +62,7 @@ def _build_bm25_corpus(kb_path: Path) -> list[tuple[str, dict[str, str]]]:
                         "page_title": title,
                         "page_type": page_type,
                         "confidence": confidence,
+                        "scope": scope,
                     },
                 )
             )
@@ -102,6 +106,7 @@ def bm25_search(query: str, kb_path: Path, *, top_n: int = 10) -> list[SearchRes
                 score=float(score),
                 confidence=float(meta["confidence"]),
                 source="bm25",
+                scope=meta.get("scope", "shared"),
             )
         )
 
@@ -287,6 +292,95 @@ def hybrid_search(
         )
 
     return results
+
+
+# ── Federated search ────────────────────────────────────────
+
+
+def federated_search(
+    query: str,
+    registry: object,
+    *,
+    kb_names: list[str] | None = None,
+    top_n: int = 10,
+    mode: str = "hybrid",
+    include_private: bool = False,
+) -> list[SearchResult]:
+    """Search across multiple knowledge bases with RRF merging.
+
+    Parameters
+    ----------
+    query:
+        The search query.
+    registry:
+        A :class:`llmwiki.config.Registry` instance.
+    kb_names:
+        Explicit list of KB names. ``None`` means *all* registered KBs.
+    top_n:
+        Number of results to return.
+    mode:
+        Per-KB search mode: ``hybrid``, ``bm25``, or ``vector``.
+    include_private:
+        When ``False`` (default), pages with ``scope: private`` are excluded
+        from cross-KB (non-origin) results.
+    """
+    entries = registry.list_entries()  # type: ignore[union-attr]
+    if kb_names is not None:
+        entries = [e for e in entries if e.name in kb_names]
+
+    if not entries:
+        return []
+
+    # Collect per-KB results
+    all_results: list[tuple[str, list[SearchResult]]] = []
+    for entry in entries:
+        kb_path = Path(entry.path)
+        if not kb_path.exists():
+            continue
+        if mode == "bm25":
+            results = bm25_search(query, kb_path, top_n=top_n * 2)
+        elif mode == "vector":
+            results = vector_search(query, kb_path, top_n=top_n * 2)
+        else:
+            results = hybrid_search(query, kb_path, top_n=top_n * 2)
+        # Tag each result with its KB origin
+        for r in results:
+            r.kb_name = entry.name
+        all_results.append((entry.name, results))
+
+    # RRF across all KBs
+    rrf_scores: dict[str, float] = {}
+    result_map: dict[str, SearchResult] = {}
+
+    for _kb_name, results in all_results:
+        for rank, r in enumerate(results):
+            key = f"{r.kb_name}::{r.page_path}"
+            rrf_scores[key] = rrf_scores.get(key, 0) + 1.0 / (_RRF_K + rank + 1)
+            if key not in result_map:
+                result_map[key] = r
+
+    ranked = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+
+    results_out: list[SearchResult] = []
+    for key, score in ranked[:top_n]:
+        base = result_map[key]
+        if not include_private and base.scope == "private":
+            continue
+        results_out.append(
+            SearchResult(
+                page_path=base.page_path,
+                page_title=base.page_title,
+                page_type=base.page_type,
+                snippet=base.snippet,
+                score=score,
+                confidence=base.confidence,
+                source="federated",
+                kb_name=base.kb_name,
+                scope=base.scope,
+            )
+        )
+
+    return results_out[:top_n]
 
 
 # ── Helpers ─────────────────────────────────────────────────

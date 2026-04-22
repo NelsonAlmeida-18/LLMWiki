@@ -210,6 +210,7 @@ def kb_info(
     console.print(f"  Description: {entry.description or '[dim]—[/dim]'}")
     console.print(f"  Tags:        {', '.join(entry.tags) or '[dim]—[/dim]'}")
     console.print(f"  Workspaces:  {', '.join(entry.workspaces) or '[dim]—[/dim]'}")
+    console.print(f"  Related KBs: {', '.join(entry.related_kbs) or '[dim]—[/dim]'}")
 
     issues = validate_kb(Path(entry.path))
     if issues:
@@ -218,6 +219,75 @@ def kb_info(
             console.print(f"    • {issue}")
     else:
         console.print("  [green]Structure: valid[/green]")
+
+
+@kb_app.command("relate")
+def kb_relate(
+    kb_a: Annotated[str, typer.Argument(help="First KB name")],
+    kb_b: Annotated[str, typer.Argument(help="Second KB name")],
+) -> None:
+    """Create a bidirectional relationship between two knowledge bases."""
+    registry = _get_registry()
+    entry_a = registry.get(kb_a)
+    entry_b = registry.get(kb_b)
+
+    if entry_a is None:
+        console.print(f"[red]Knowledge base '{kb_a}' not found.[/red]")
+        raise typer.Exit(code=1)
+    if entry_b is None:
+        console.print(f"[red]Knowledge base '{kb_b}' not found.[/red]")
+        raise typer.Exit(code=1)
+    if kb_a == kb_b:
+        console.print("[red]Cannot relate a KB to itself.[/red]")
+        raise typer.Exit(code=1)
+
+    changed = False
+    if kb_b not in entry_a.related_kbs:
+        entry_a.related_kbs.append(kb_b)
+        registry.update(entry_a)
+        changed = True
+    if kb_a not in entry_b.related_kbs:
+        entry_b.related_kbs.append(kb_a)
+        registry.update(entry_b)
+        changed = True
+
+    if changed:
+        console.print(f"[green]Related '{kb_a}' ↔ '{kb_b}'[/green]")
+    else:
+        console.print(f"[dim]'{kb_a}' and '{kb_b}' are already related.[/dim]")
+
+
+@kb_app.command("unrelate")
+def kb_unrelate(
+    kb_a: Annotated[str, typer.Argument(help="First KB name")],
+    kb_b: Annotated[str, typer.Argument(help="Second KB name")],
+) -> None:
+    """Remove the relationship between two knowledge bases."""
+    registry = _get_registry()
+    entry_a = registry.get(kb_a)
+    entry_b = registry.get(kb_b)
+
+    if entry_a is None:
+        console.print(f"[red]Knowledge base '{kb_a}' not found.[/red]")
+        raise typer.Exit(code=1)
+    if entry_b is None:
+        console.print(f"[red]Knowledge base '{kb_b}' not found.[/red]")
+        raise typer.Exit(code=1)
+
+    changed = False
+    if kb_b in entry_a.related_kbs:
+        entry_a.related_kbs.remove(kb_b)
+        registry.update(entry_a)
+        changed = True
+    if kb_a in entry_b.related_kbs:
+        entry_b.related_kbs.remove(kb_a)
+        registry.update(entry_b)
+        changed = True
+
+    if changed:
+        console.print(f"[yellow]Unrelated '{kb_a}' ↔ '{kb_b}'[/yellow]")
+    else:
+        console.print(f"[dim]'{kb_a}' and '{kb_b}' were not related.[/dim]")
 
 
 # ── Page commands ───────────────────────────────────────────
@@ -362,16 +432,56 @@ def cmd_ingest(
 @app.command("search")
 def cmd_search(
     query: Annotated[str, typer.Argument(help="Search query")],
-    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name, or 'all' for federated search")] = None,
     top: Annotated[int, typer.Option("--top", "-n", help="Number of results")] = 10,
     mode: Annotated[
         str,
         typer.Option("--mode", "-m", help="Search mode: hybrid, bm25, or vector"),
     ] = "hybrid",
     fmt: _FMT = "text",
+    include_private: Annotated[bool, typer.Option("--include-private", help="Include private-scoped pages in federated search")] = False,
 ) -> None:
     """Search the knowledge base."""
-    from llmwiki.search import bm25_search, hybrid_search, vector_search
+    from llmwiki.search import bm25_search, federated_search, hybrid_search, vector_search
+
+    # Federated search across all (or related) KBs
+    if kb == "all":
+        registry = _get_registry()
+        results = federated_search(query, registry, top_n=top, mode=mode, include_private=include_private)
+
+        if fmt == "json":
+            _json_print([asdict(r) for r in results])
+            return
+
+        if not results:
+            console.print("[dim]No results found.[/dim]")
+            return
+
+        table = Table(title=f"Federated Search: {query}")
+        table.add_column("#", style="dim", width=3)
+        table.add_column("KB", style="magenta")
+        table.add_column("Title", style="cyan")
+        table.add_column("Type")
+        table.add_column("Score", justify="right")
+        table.add_column("Conf", justify="right")
+        table.add_column("Path", style="dim")
+
+        for i, r in enumerate(results, 1):
+            table.add_row(
+                str(i),
+                r.kb_name,
+                r.page_title,
+                r.page_type,
+                f"{r.score:.3f}",
+                f"{r.confidence:.1f}",
+                r.page_path,
+            )
+
+        console.print(table)
+
+        if results:
+            console.print(f"\n[bold]Top result snippet:[/bold]\n{results[0].snippet}")
+        return
 
     kb_path = _resolve_kb_path(kb)
 
@@ -553,6 +663,103 @@ def cmd_lint(
         console.print(f"\n[dim]{report.fixable_count} issue(s) are auto-fixable. Run with --fix to apply.[/dim]")
 
 
+@app.command("duplicates")
+def cmd_duplicates(
+    fmt: _FMT = "text",
+) -> None:
+    """Detect duplicate entities across knowledge bases."""
+    from llmwiki.federation import detect_duplicates
+
+    registry = _get_registry()
+    dups = detect_duplicates(registry)
+
+    if fmt == "json":
+        _json_print(
+            [
+                {
+                    "name": d.name,
+                    "occurrences": [
+                        {
+                            "kb": o.kb_name,
+                            "page_path": o.page_path,
+                            "title": o.title,
+                            "type": o.page_type,
+                            "confidence": o.confidence,
+                        }
+                        for o in d.occurrences
+                    ],
+                }
+                for d in dups
+            ]
+        )
+        return
+
+    if not dups:
+        console.print("[green]No duplicate entities found across KBs.[/green]")
+        return
+
+    table = Table(title="Cross-KB Duplicate Entities")
+    table.add_column("Entity", style="cyan")
+    table.add_column("KB", style="magenta")
+    table.add_column("Page Path", style="dim")
+    table.add_column("Confidence", justify="right")
+
+    for d in dups:
+        for i, o in enumerate(d.occurrences):
+            table.add_row(
+                d.name if i == 0 else "",
+                o.kb_name,
+                o.page_path,
+                f"{o.confidence:.2f}",
+            )
+
+    console.print(table)
+
+
+@app.command("cross-contradictions")
+def cmd_cross_contradictions(
+    fmt: _FMT = "text",
+) -> None:
+    """Detect contradictions across knowledge bases."""
+    from llmwiki.federation import detect_cross_kb_contradictions
+
+    registry = _get_registry()
+    contradictions = detect_cross_kb_contradictions(registry)
+
+    if fmt == "json":
+        _json_print(
+            [
+                {
+                    "entity": c.entity,
+                    "field": c.field,
+                    "kb_a": c.kb_a,
+                    "value_a": c.value_a,
+                    "kb_b": c.kb_b,
+                    "value_b": c.value_b,
+                }
+                for c in contradictions
+            ]
+        )
+        return
+
+    if not contradictions:
+        console.print("[green]No cross-KB contradictions found.[/green]")
+        return
+
+    table = Table(title="Cross-KB Contradictions")
+    table.add_column("Entity", style="cyan")
+    table.add_column("Field")
+    table.add_column("KB A", style="magenta")
+    table.add_column("Value A")
+    table.add_column("KB B", style="magenta")
+    table.add_column("Value B")
+
+    for c in contradictions:
+        table.add_row(c.entity, c.field, c.kb_a, c.value_a, c.kb_b, c.value_b)
+
+    console.print(table)
+
+
 @app.command("vectorize")
 def cmd_vectorize(
     kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
@@ -681,6 +888,68 @@ def session_observe(
         return
 
     console.print(f"[green]Recorded observation ({len(info.observations)} total)[/green]")
+
+
+@session_app.command("checkpoint")
+def session_checkpoint(
+    note: Annotated[str, typer.Option("--note", "-n", help="Checkpoint note")] = "",
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
+) -> None:
+    """Save a mid-conversation checkpoint without ending the session."""
+    from llmwiki.session import checkpoint_session
+
+    kb_path = _resolve_kb_path(kb)
+
+    try:
+        info = checkpoint_session(kb_path, note=note)
+    except FileNotFoundError:
+        console.print("[red]No active session. Use 'llmwiki session start' first.[/red]")
+        raise typer.Exit(code=1) from None
+
+    append_log(kb_path, f"session checkpoint: {info.title}")
+
+    if fmt == "json":
+        _json_print({"status": "checkpointed", "observations": len(info.observations)})
+        return
+
+    console.print(f"[green]Checkpoint saved ({len(info.observations)} observations)[/green]")
+
+
+@app.command("supersede")
+def cmd_supersede(
+    page: Annotated[str, typer.Argument(help="Wiki page path relative to KB")],
+    content: Annotated[str, typer.Option("--content", "-c", help="New page content")],
+    reason: Annotated[str, typer.Option("--reason", "-r", help="Why this supersedes the old version")] = "",
+    confidence: Annotated[float | None, typer.Option("--confidence", help="New confidence")] = None,
+    kb: Annotated[str | None, typer.Option("--kb", help="KB name")] = None,
+    fmt: _FMT = "text",
+) -> None:
+    """Update a wiki page while preserving its history."""
+    from llmwiki.wiki import supersede_page
+
+    kb_path = _resolve_kb_path(kb)
+    page_path = kb_path / page
+
+    if not page_path.exists():
+        console.print(f"[red]Page not found: {page}[/red]")
+        raise typer.Exit(code=1)
+
+    new_meta: dict[str, object] = {}
+    if confidence is not None:
+        new_meta["confidence"] = confidence
+
+    supersede_page(page_path, content, new_metadata=new_meta or None, reason=reason)
+    append_log(kb_path, f"supersede {page}: {reason or 'updated'}")
+    rebuild_index(kb_path)
+
+    if fmt == "json":
+        _json_print({"status": "superseded", "page": page, "reason": reason})
+        return
+
+    console.print(f"[green]Superseded {page}[/green]")
+    if reason:
+        console.print(f"  Reason: {reason}")
 
 
 @session_app.command("list")

@@ -151,14 +151,14 @@ Depends on: wiki I/O (3), ingest (4), search (5), lint (7).
 Establish relationships between knowledge bases for federated search and cross-referencing.
 Depends on: config/registry (2), knowledge graph (10).
 
-- [ ] **11.1** Extend `KBEntry` with `related_kbs: list[str]` — named associations between KBs (e.g., project KB → team KB)
-- [ ] **11.2** CLI: `llmwiki kb relate <kb-a> <kb-b> [--type=...]` and `llmwiki kb unrelate`
-- [ ] **11.3** Cross-KB wikilink syntax: `[[kb:other-name:page|alias]]` — resolve links across KB boundaries
-- [ ] **11.4** Federated search: `llmwiki search <query> --kb=all` — iterate all (or related) registered KBs, merge results with KB-source tagging
-- [ ] **11.5** Cross-KB entity deduplication — detect same entity in multiple KBs, suggest merge or canonical reference
-- [ ] **11.6** Shared vs. private scoping — tag pages/relationships as `scope: private | shared`; federated search respects scope
-- [ ] **11.7** Cross-KB contradiction detection — flag conflicting claims across KBs (e.g., team KB says "use Postgres", project KB says "use MySQL")
-- [ ] **11.8** Tests: KB relationship CRUD, cross-KB wikilink resolution, federated search ranking, scope filtering, cross-KB contradictions
+- [X] **11.1** Extend `KBEntry` with `related_kbs: list[str]` — named associations between KBs (e.g., project KB → team KB)
+- [X] **11.2** CLI: `llmwiki kb relate <kb-a> <kb-b> [--type=...]` and `llmwiki kb unrelate`
+- [X] **11.3** Cross-KB wikilink syntax: `[[kb:other-name:page|alias]]` — resolve links across KB boundaries
+- [X] **11.4** Federated search: `llmwiki search <query> --kb=all` — iterate all (or related) registered KBs, merge results with KB-source tagging
+- [X] **11.5** Cross-KB entity deduplication — detect same entity in multiple KBs, suggest merge or canonical reference
+- [X] **11.6** Shared vs. private scoping — tag pages/relationships as `scope: private | shared`; federated search respects scope
+- [X] **11.7** Cross-KB contradiction detection — flag conflicting claims across KBs (e.g., team KB says "use Postgres", project KB says "use MySQL")
+- [X] **11.8** Tests: KB relationship CRUD, cross-KB wikilink resolution, federated search ranking, scope filtering, cross-KB contradictions
 
 ---
 
@@ -166,7 +166,7 @@ Depends on: config/registry (2), knowledge graph (10).
 
 ReIntegrate with Copilot to superseed and integrate cross kb knowledge
 
-- [ ] **12.1** Extend `.github/copilot-instructions.md` — tell Copilot to superseed known information if it is updated, still keep track of it and relate it (if some architectural decision was taken I want to know the previous decision and the new)
+- [X] **12.1** Extend `.github/copilot-instructions.md` — tell Copilot to superseed known information if it is updated, still keep track of it and relate it (if some architectural decision was taken I want to know the previous decision and the new)
 
 ---
 

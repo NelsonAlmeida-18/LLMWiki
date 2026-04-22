@@ -291,6 +291,130 @@ def session_observe(observation: str, kb: str | None = None) -> str:
     return _json({"observation_count": len(info.observations)})
 
 
+@mcp.tool()
+def session_checkpoint(note: str = "", kb: str | None = None) -> str:
+    """Save a mid-conversation checkpoint without ending the session.
+
+    Use this frequently to persist context continuously.
+    The session stays active — this just creates a recoverable snapshot.
+
+    Args:
+        note: Optional note describing what's being checkpointed.
+        kb: Knowledge base name. Omit to auto-detect from workspace.
+    """
+    from llmwiki.session import checkpoint_session
+    from llmwiki.wiki import append_log
+
+    kb_path = _resolve_kb(kb)
+
+    try:
+        info = checkpoint_session(kb_path, note=note)
+    except FileNotFoundError:
+        return _json({"error": "No active session. Start one first."})
+
+    append_log(kb_path, f"session checkpoint: {info.title}")
+    return _json({"status": "checkpointed", "observations": len(info.observations)})
+
+
+@mcp.tool()
+def supersede(
+    page: str,
+    content: str,
+    reason: str = "",
+    confidence: float | None = None,
+    kb: str | None = None,
+) -> str:
+    """Update a wiki page while preserving its previous version in history.
+
+    Use this instead of ``write`` when updating existing knowledge.
+    The old version's confidence, timestamp, and content hash are
+    stored in the ``supersedes`` list so the evolution is traceable.
+
+    Args:
+        page: Page path relative to KB root.
+        content: New page body content.
+        reason: Why this version supersedes the old one.
+        confidence: New confidence score (keeps old if omitted).
+        kb: Knowledge base name. Omit to auto-detect from workspace.
+    """
+    from llmwiki.wiki import append_log, rebuild_index, supersede_page
+
+    kb_path = _resolve_kb(kb)
+    page_path = kb_path / page
+
+    if not page_path.exists():
+        return _json({"error": f"Page not found: {page}"})
+
+    new_meta: dict[str, object] = {}
+    if confidence is not None:
+        new_meta["confidence"] = confidence
+
+    supersede_page(page_path, content, new_metadata=new_meta or None, reason=reason)
+    append_log(kb_path, f"supersede {page}: {reason or 'updated'}")
+    rebuild_index(kb_path)
+
+    try:
+        from llmwiki.vectorize import embed_page
+
+        embed_page(page_path, kb_path)
+    except Exception:  # noqa: S110
+        pass
+
+    return _json({"status": "superseded", "page": page, "reason": reason})
+
+
+@mcp.tool()
+def federated_search_tool(
+    query: str,
+    top: int = 10,
+    mode: str = "hybrid",
+    include_private: bool = False,
+) -> str:
+    """Search across ALL registered knowledge bases with merged ranking.
+
+    Args:
+        query: The search query.
+        top: Maximum number of results.
+        mode: Search mode — "hybrid", "bm25", or "vector".
+        include_private: Include pages marked scope:private.
+    """
+    from llmwiki.search import federated_search as _fed_search
+
+    registry = _get_registry()
+    results = _fed_search(query, registry, top_n=top, mode=mode, include_private=include_private)
+    return _json([asdict(r) for r in results])
+
+
+@mcp.tool()
+def detect_duplicates_tool() -> str:
+    """Detect duplicate entities across all registered knowledge bases."""
+    from llmwiki.federation import detect_duplicates
+
+    registry = _get_registry()
+    dups = detect_duplicates(registry)
+    return _json(
+        [
+            {
+                "name": d.name,
+                "occurrences": [{"kb": o.kb_name, "page_path": o.page_path, "title": o.title, "confidence": o.confidence} for o in d.occurrences],
+            }
+            for d in dups
+        ]
+    )
+
+
+@mcp.tool()
+def detect_cross_contradictions_tool() -> str:
+    """Detect contradictions between entities across knowledge bases."""
+    from llmwiki.federation import detect_cross_kb_contradictions
+
+    registry = _get_registry()
+    contradictions = detect_cross_kb_contradictions(registry)
+    return _json(
+        [{"entity": c.entity, "field": c.field, "kb_a": c.kb_a, "value_a": c.value_a, "kb_b": c.kb_b, "value_b": c.value_b} for c in contradictions]
+    )
+
+
 # ── Entry point ─────────────────────────────────────────────
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ class KBEntry:
     description: str = ""
     workspaces: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    related_kbs: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -32,18 +33,21 @@ class KBEntry:
             "description": self.description,
             "workspaces": self.workspaces,
             "tags": self.tags,
+            "related_kbs": self.related_kbs,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> KBEntry:
         raw_ws = data.get("workspaces")
         raw_tags = data.get("tags")
+        raw_related = data.get("related_kbs")
         return cls(
             name=str(data.get("name", "")),
             path=str(data.get("path", "")),
             description=str(data.get("description", "")),
             workspaces=[str(w) for w in raw_ws] if isinstance(raw_ws, list) else [],
             tags=[str(t) for t in raw_tags] if isinstance(raw_tags, list) else [],
+            related_kbs=[str(r) for r in raw_related] if isinstance(raw_related, list) else [],
         )
 
 

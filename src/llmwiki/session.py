@@ -208,12 +208,7 @@ def consolidate_session(kb_path: Path, session_info: SessionInfo) -> Path | None
 
     obs_text = "\n".join(f"- {obs}" for obs in session_info.observations)
     summary_section = f"\n\n## Summary\n\n{session_info.summary}" if session_info.summary else ""
-    content = (
-        f"# {session_info.title}\n\n"
-        f"Episodic summary consolidated from session.\n\n"
-        f"## Observations\n\n{obs_text}"
-        f"{summary_section}\n"
-    )
+    content = f"# {session_info.title}\n\nEpisodic summary consolidated from session.\n\n## Observations\n\n{obs_text}{summary_section}\n"
 
     metadata: dict[str, object] = {
         "title": session_info.title,
@@ -234,3 +229,42 @@ def consolidate_session(kb_path: Path, session_info: SessionInfo) -> Path | None
         pass
 
     return page_path
+
+
+def checkpoint_session(kb_path: Path, note: str = "") -> SessionInfo:
+    """Save a mid-conversation checkpoint without ending the session.
+
+    Copies the current session state to
+    ``sessions/archive/<timestamp>.md`` (marked ``checkpoint``) while
+    keeping ``sessions/latest.md`` active.  This lets the agent persist
+    context continuously instead of relying on a single end-of-session
+    flush.
+
+    Returns the updated active session info.
+    """
+    latest = _latest_path(kb_path)
+    if not latest.exists():
+        msg = "No active session to checkpoint"
+        raise FileNotFoundError(msg)
+
+    post = frontmatter.load(str(latest))
+
+    # Record the checkpoint note as an observation if provided
+    if note:
+        obs_list: list[str] = list(post.metadata.get("observations", []))
+        obs_list.append(f"[checkpoint] {note}")
+        post.metadata["observations"] = obs_list
+        post.content += f"\n- **[checkpoint]** {note}"
+        latest.write_text(frontmatter.dumps(post))
+
+    # Write a snapshot to archive (non-destructive)
+    archive_dir = _archive_dir(kb_path)
+    archive_name = f"{_now_stamp()}.md"
+    archive_path = archive_dir / archive_name
+
+    checkpoint_post = frontmatter.Post(post.content, **dict(post.metadata))
+    checkpoint_post.metadata["status"] = "checkpoint"
+    checkpoint_post.metadata["checkpoint_at"] = _now_iso()
+    archive_path.write_text(frontmatter.dumps(checkpoint_post))
+
+    return read_session(latest)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from pathlib import Path  # noqa: TC003 — used at runtime
+from pathlib import Path
 
 import frontmatter
 
@@ -13,13 +13,33 @@ import frontmatter
 # Pattern: double-bracket wikilinks with optional pipe alias
 _WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
 
+# Pattern: cross-KB wikilinks  [[kb:other-name:page|alias]]
+_CROSS_KB_WIKILINK_RE = re.compile(r"\[\[kb:([^:|\]]+):([^\]|]+)(?:\|([^\]]+))?\]\]")
+
 
 def parse_wikilinks(text: str) -> list[tuple[str, str | None]]:
     """Extract wikilinks from markdown text.
 
     Returns list of (target, alias) tuples. alias is None for [[target]].
+    Cross-KB links (``[[kb:name:page]]``) are excluded — use
+    :func:`parse_cross_kb_wikilinks` for those.
     """
-    return [(m.group(1).strip(), m.group(2).strip() if m.group(2) else None) for m in _WIKILINK_RE.finditer(text)]
+    # Exclude cross-KB links from regular wikilink results
+    cross_kb_spans = {m.span() for m in _CROSS_KB_WIKILINK_RE.finditer(text)}
+    results: list[tuple[str, str | None]] = []
+    for m in _WIKILINK_RE.finditer(text):
+        if m.span() not in cross_kb_spans and not m.group(1).strip().startswith("kb:"):
+            results.append((m.group(1).strip(), m.group(2).strip() if m.group(2) else None))
+    return results
+
+
+def parse_cross_kb_wikilinks(text: str) -> list[tuple[str, str, str | None]]:
+    """Extract cross-KB wikilinks from markdown text.
+
+    Returns list of (kb_name, target, alias) tuples.
+    Syntax: ``[[kb:other-name:page|alias]]``
+    """
+    return [(m.group(1).strip(), m.group(2).strip(), m.group(3).strip() if m.group(3) else None) for m in _CROSS_KB_WIKILINK_RE.finditer(text)]
 
 
 def resolve_wikilink(target: str, wiki_root: Path) -> Path | None:
@@ -39,6 +59,23 @@ def resolve_wikilink(target: str, wiki_root: Path) -> Path | None:
     return None
 
 
+def resolve_cross_kb_wikilink(
+    kb_name: str,
+    target: str,
+    registry: object,
+) -> Path | None:
+    """Resolve a cross-KB wikilink to an absolute file path.
+
+    *registry* must be a :class:`llmwiki.config.Registry` instance (typed as
+    ``object`` to avoid a circular import).
+    """
+    entry = registry.get(kb_name)  # type: ignore[union-attr]
+    if entry is None:
+        return None
+    wiki_root = Path(entry.path) / "wiki"
+    return resolve_wikilink(target, wiki_root)
+
+
 # ── Frontmatter helpers ─────────────────────────────────────
 
 
@@ -48,6 +85,7 @@ def default_frontmatter(
     tags: list[str] | None = None,
     confidence: float = 0.5,
     sources: list[str] | None = None,
+    scope: str = "shared",
 ) -> dict[str, object]:
     """Build a default frontmatter dict for a new wiki page."""
     today = date.today().isoformat()
@@ -61,6 +99,7 @@ def default_frontmatter(
         "sources": sources or [],
         "supersedes": [],
         "relationships": [],
+        "scope": scope,
     }
 
 
@@ -108,6 +147,46 @@ def update_frontmatter(page_path: Path, updates: dict[str, object]) -> None:
     post.metadata.update(updates)
     post.metadata["updated"] = date.today().isoformat()
     page_path.write_text(frontmatter.dumps(post))
+
+
+def supersede_page(
+    page_path: Path,
+    new_content: str,
+    new_metadata: dict[str, object] | None = None,
+    reason: str = "",
+) -> Path:
+    """Update a page while preserving its previous version in frontmatter.
+
+    Stores a snapshot of the old ``confidence``, ``updated``, and content
+    hash in ``supersedes`` so the knowledge evolution is traceable.
+    Returns *page_path*.
+    """
+    import hashlib
+
+    post = read_page(page_path)
+
+    # Build a lightweight snapshot of the old state
+    old_snapshot: dict[str, object] = {
+        "confidence": post.metadata.get("confidence", 0.5),
+        "updated": post.metadata.get("updated", ""),
+        "content_hash": hashlib.sha256(post.content.encode()).hexdigest()[:12],
+        "superseded_at": date.today().isoformat(),
+    }
+    if reason:
+        old_snapshot["reason"] = reason
+
+    supersedes: list[object] = list(post.metadata.get("supersedes", []))
+    supersedes.append(old_snapshot)
+
+    # Apply updates
+    if new_metadata:
+        post.metadata.update(new_metadata)
+    post.metadata["supersedes"] = supersedes
+    post.metadata["updated"] = date.today().isoformat()
+    post.content = new_content
+    page_path.write_text(frontmatter.dumps(post))
+
+    return page_path
 
 
 # ── Log ─────────────────────────────────────────────────────
